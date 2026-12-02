@@ -13015,6 +13015,19 @@ function showBatchSheet(people,before,opened,key){
   void batchSheet.offsetWidth;
   batchSheet.classList.add('on');
 }
+/* 安卓返回键：先关连开面板/弹窗，再退回首页，最后才退出 App */
+window.__back=function(){
+  try{
+    if(batchSheet&&!batchSheet.hidden){closeBatch();return 'handled';}
+    const info=document.querySelector('dialog');
+    if(info&&info.open){info.close();return 'handled';}
+    const lu=byId('levelDialog');
+    if(lu&&!lu.hidden){const ok=byId('levelDialogOk');if(ok)ok.click();else lu.hidden=true;return 'handled';}
+    if(screen==='result'){prepareNext();return 'handled';}
+    if(screen&&screen!=='home'){show('home');return 'handled';}
+    return 'exit';
+  }catch(e){return 'exit';}
+};
 batchBtn=byId('batchButton');
 if(batchBtn)batchBtn.addEventListener('click',event=>{event.preventDefault();openBatch();});
 {const rawRenderPile=renderPile;renderPile=function(){rawRenderPile();updateBatchButton();};}
