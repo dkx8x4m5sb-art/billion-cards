@@ -6,6 +6,7 @@ on:
     branches: [port]
     paths:
       - "ios/**"
+      - "www/**"
       - ".github/workflows/ios.yml"
 
 permissions:
@@ -29,6 +30,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
+
+      - name: Stage web assets
+        run: |
+          rm -rf ios/www
+          cp -R www ios/www
 
       - name: Install npm deps
         working-directory: ios

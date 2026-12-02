@@ -1238,6 +1238,20 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
   input, textarea, [contenteditable="true"] { -webkit-user-select: text; -webkit-touch-callout: default; }
   /* 底部安全区兜底：即使原版某些层未处理，也不让内容压到 Home 指示条下 */
   body { padding-bottom: env(safe-area-inset-bottom); }
+  /* 开卡演出期间浮出的“轻触跳过”药丸（演出时底部按钮整体隐藏，所以独立定位） */
+  .skip-hint { position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    padding: 8px 15px; border-radius: 999px; background: rgba(23,22,58,.72); color: #f7f1e6;
+    font-size: 12px; letter-spacing: .16em; text-indent: .16em; line-height: 1;
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    opacity: 0; transition: opacity .18s ease; pointer-events: none; z-index: 61; }
+  .skip-hint.on { opacity: .92; transition: opacity .25s ease .5s; }
+  /* 离线提示条 */
+  .offline-toast { position: fixed; left: 50%; bottom: calc(120px + env(safe-area-inset-bottom));
+    transform: translate(-50%, 8px); background: #221b25ee; color: #f7f1e6; font-size: 12.5px;
+    line-height: 1; padding: 10px 16px; border-radius: 999px; opacity: 0; pointer-events: none;
+    transition: opacity .22s ease, transform .22s ease; z-index: 90; white-space: nowrap; }
+  .offline-toast.on { opacity: 1; transform: translate(-50%, 0); }
 </style>
 <script>
 (function () {
@@ -1250,6 +1264,27 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
     e.preventDefault();
     e.stopPropagation();
   }, true);
+  // 离线态点“来源”这类外链时给出提示，避免 WebView 停在空白错误页
+  var toast = null, toastTimer = 0;
+  window.__nativeToast = function (text) {
+    if (!toast) { toast = document.createElement('div'); toast.className = 'offline-toast'; document.body.appendChild(toast); }
+    toast.textContent = text;
+    toast.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.classList.remove('on'); }, 1800);
+  };
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a) return;
+    var href = a.getAttribute('href') || '';
+    if (!/^https?:/i.test(href)) return;
+    if (navigator.onLine === false) {
+      e.preventDefault();
+      e.stopPropagation();
+      window.__nativeToast('离线状态 · 来源链接需联网');
+    }
+  }, true);
+  addEventListener('offline', function () { window.__nativeToast('已进入离线模式'); });
   // 记录安全区，供壳与样式读取
   try {
     var cs = getComputedStyle(document.documentElement);
@@ -8446,7 +8481,6 @@ function packFrame(now){
   // while nobody touches the pack it only sways, so it is drawn at 30 frames a second to keep the phone cool
   const idle=progress<=0&&!grip&&!motes.length&&!stage.classList.contains('opening')&&!stage.classList.contains('swapping');
   if(!idle||!pack3d.active)pack3d.active=now;
-  if(idle&&now-(pack3d.drawn??0)<40){pack3d.raf=requestAnimationFrame(packFrame);return;}
   pack3d.drawn=now;
   if(pack3d.ok&&!stage.classList.contains('swapping'))drawPack3d(now);
   if(progress>0||motes.length||pack3d.mouthDirty){drawMouthLight(now);pack3d.mouthDirty=progress>0||motes.length>0;}
@@ -11631,7 +11665,7 @@ function skyLoop(now){
 }
 
 /* ---------- particles ---------- */
-const fx=byId('fx'),fxCtx=fx.getContext('2d'),flash=byId('flash');
+const fx=byId('fx'),fxCtx=fx.getContext('2d',{desynchronized:true}),flash=byId('flash');
 const TIER_COLORS=[['#a9b6cc','#c9d3e3','#8e9bb3'],['#2f7bff','#6fb0ff','#1d5fe0'],['#8b4dff','#b98cff','#ff6fd0','#6a35e0'],['#ff9f0a','#ffc93c','#ff7a1a','#ffd978'],['#ff3d7f','#ff9f0a','#ffd60a','#22d39a','#2f9bff','#a855f7']];
 let fxDpr=1,particles=[],rings=[],fxRunning=false,fxLast=0,fxRaf=0;
 const sprites=new Map();
@@ -11688,7 +11722,6 @@ function mote(x,y,r,color,alpha,star){
 const easeInOut=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
 function fxLoop(now){
   fxRaf=0;
-  if(mobileRender&&now-fxLast<30&&!document.hidden){fxRaf=requestAnimationFrame(fxLoop);return;}
   const ageDt=Math.max(0,(now-fxLast)/1000),dt=Math.min(.05,ageDt);fxLast=now;
   const w=innerWidth,h=innerHeight,t=now/1000;
   clearFxSurface();fxCtx.setTransform(fxDpr,0,0,fxDpr,0,0);
@@ -12575,7 +12608,8 @@ function finishPack(){
   stage.classList.add('opening');
   pack3d.flyStart=performance.now();wakePack();
   const best=Math.max(person.tier,...revealQueue.map(who=>who.tier));
-  window.setTimeout(()=>{
+  const arrive=()=>{
+    packFlyTimer=0;packArrive=null;
     stage.classList.remove('opening');
     pack3d.flyStart=0;
     pending=null;
@@ -12583,7 +12617,9 @@ function finishPack(){
     pouch.removeAttribute('aria-busy');
     try{setTear(0);}catch(e){console.warn('Pack reset interrupted',e);}
     try{renderPerson(person,'home',true);}catch(e){console.warn('Card presentation interrupted',e);recoverPackInput();}
-  },motion.matches?45:470);
+  };
+  packArrive=arrive;
+  packFlyTimer=window.setTimeout(arrive,motion.matches||skipBurst?60:470);
   try{burstFx(rect,best);sfx('burst',best);}catch(e){console.warn('Pack burst interrupted',e);}
 }
 function updateBinderCount(){
@@ -12745,6 +12781,56 @@ async function advanceResult(direction=-1){
     }
   }
 }
+/* ---------- 手机版：轻触打断开包 / 开卡演出 ---------- */
+let skipAt=0,skipBurst=false,packFlyTimer=0,packArrive=null;
+function skipCeremony(){
+  if(screen!=='result'||!viewed||!ctaRow||!ctaRow.classList.contains('waiting'))return false;
+  const person=viewed;
+  endCeremony();
+  cardStage.classList.remove('stack-pending');
+  cardStage.classList.add('lit');
+  card.classList.remove('hold');
+  card.classList.add('reveal-'+person.tier);
+  ctaRow.classList.remove('waiting');
+  if(person.tier>0)try{sfx('tick');}catch(e){}
+  if(!revealQueue.length)checkTrophies();
+  return true;
+}
+function skipTear(){
+  if(screen!=='home')return false;
+  if(packFlyTimer&&packArrive){clearTimeout(packFlyTimer);const arrive=packArrive;arrive();return true;}
+  if(!opening)return false;
+  cancelTearFrame();
+  opening=false;
+  setTear(1);
+  skipBurst=true;
+  finishPack();
+  skipBurst=false;
+  return true;
+}
+const skipHint=document.createElement('div');
+skipHint.className='skip-hint';
+skipHint.setAttribute('aria-hidden','true');
+const skipHintText=()=>/^zh/i.test(document.documentElement.lang||'')?'轻触跳过':'Tap to skip';
+skipHint.textContent=skipHintText();
+views.result.appendChild(skipHint);
+document.addEventListener('langchange',()=>{skipHint.textContent=skipHintText();});
+new MutationObserver(()=>skipHint.classList.toggle('on',!!ctaRow&&ctaRow.classList.contains('waiting')&&screen==='result'))
+  .observe(ctaRow,{attributes:true,attributeFilter:['class']});
+document.addEventListener('pointerdown',event=>{
+  if(event.button!==0||event.isPrimary===false)return;
+  const skipped=screen==='home'?skipTear():skipCeremony();
+  if(!skipped)return;
+  skipAt=performance.now();
+  skipHint.classList.remove('on');
+  event.preventDefault();
+  event.stopPropagation();
+},true);
+document.addEventListener('click',event=>{
+  if(!skipAt||performance.now()-skipAt>420)return;
+  event.preventDefault();
+  event.stopPropagation();
+},true);
 byId('againButton').addEventListener('click',()=>advanceResult());
 {
   const view=views.result;

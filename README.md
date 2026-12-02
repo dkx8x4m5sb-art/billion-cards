@@ -1,0 +1,49 @@
+# 千亿分之一 · 1 in 100 Billion（手机版）
+
+把 [100bcards.com](https://100bcards.com/) 的单文件网页应用装进原生壳，Android / iOS 双端运行。
+网页层保持原版 1:1（卡面、卡包、动画、文案全部来自原版），只做手机端必要的四处改动：
+
+1. 补 `viewport-fit=cover`，让原版已经写好的 `env(safe-area-inset-*)` 真正生效；
+2. 去掉 Google Tag Manager，换成空壳 `gtag`，避免离线时请求外部脚本；
+3. 注入少量壳层样式（禁长按菜单/选中、禁用回弹、底部安全区）与站内绝对路径拦截；
+4. 新增「轻触跳过」与帧率/离线的针对性优化（见下）。
+
+## 离线
+
+- 所有资源都在包内：字体是 base64 内联，卡面与图标是 canvas 运行时绘制，页面没有任何 `fetch` / `XHR` / CDN 依赖。
+- Android 清单**不声明任何权限**（含 `INTERNET`），WebView 另显式 `setBlockNetworkLoads(true)`，物理上不可能联网。
+- iOS 同样不发起网络请求；卡片里的「来源」链接在离线时会提示“离线状态 · 来源链接需联网”，不再跳白页。
+
+## 打断开卡动画
+
+- 撕包动画进行中轻触屏幕：立刻跳到卡片。
+- 卡片演出（R / SR / SSR / UR，最长约 10 秒）进行中轻触屏幕：立刻定格到最终卡面，按钮同时可用。
+- 跳过只结束演出，不会误触“下一张/下一包”（点击会被 420ms 护栏吞掉）。
+- 演出期间底部浮出「轻触跳过 / Tap to skip」药丸提示，跳过或演出结束后消失。
+
+## 流畅度
+
+- 移除原版两处人为限帧：特效层 `30ms` 节流（约 33fps）与首页卡包 `40ms` 节流（约 25fps），动画统一跟随 `requestAnimationFrame`，即设备当前刷新率。
+- 特效画布改用 `{desynchronized:true}` 上下文，绕过合成队列，降低一帧延迟。
+- Android：WebView 渲染进程设为 `RENDERER_PRIORITY_IMPORTANT`；窗口按 `Display.getSupportedModes()` 选择最高刷新率并锁定该显示模式（90/120/144Hz 机型不再被系统压在 60Hz）。
+- iOS：`Info.plist` 增加 `CADisableMinimumFrameDurationOnPhone`，解锁 ProMotion 120Hz；动画本身走 transform/opacity，由合成线程执行。
+
+## 构建
+
+```bash
+# Android（无需 Gradle，需 ANDROID_HOME 指向 SDK）
+cd android && bash build.sh          # 产出 千亿分之一-v1.2.0.apk
+
+# iOS（未签名 IPA，需要 macOS + Xcode）
+# 推送到 port 分支后由 .github/workflows/ios.yml 在 macos-15-intel 上构建
+```
+
+版本：Android `versionCode 5 / 1.2.0`，iOS `CURRENT_PROJECT_VERSION 5 / MARKETING_VERSION 1.2.0`，包名 `com.billion.cards`。
+
+## 目录
+
+```
+www/index.html      原版单文件应用 + 手机端补丁
+android/            原生 WebView 壳（aapt2 + javac + d8 + apksigner）
+ios/                Capacitor 6 工程 + 未签名 IPA 构建流程
+```
