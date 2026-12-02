@@ -1238,6 +1238,65 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
   input, textarea, [contenteditable="true"] { -webkit-user-select: text; -webkit-touch-callout: default; }
   /* 底部安全区兜底：即使原版某些层未处理，也不让内容压到 Home 指示条下 */
   body { padding-bottom: env(safe-area-inset-bottom); }
+  /* 连开：卡包下方的次级按钮，仅基础包（单张包）且库存≥2 时出现 */
+  .batch-btn { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 3;
+    display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 16px; border: 0;
+    border-radius: 999px; background: linear-gradient(135deg, #3b3354, #1d1830); color: #f6e6bd;
+    font-size: 13px; font-weight: 750; letter-spacing: .08em; white-space: nowrap;
+    box-shadow: 0 3px 9px #00000038, inset 0 0 0 1px #ffffff2e;
+    transition: transform .18s var(--ease), opacity .2s ease; }
+  .batch-btn b { font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+  .batch-btn:active { transform: translateX(-50%) scale(.95); }
+  .batch-btn[hidden] { display: none; }
+  .stage.opening .batch-btn, .stage.swapping .batch-btn { opacity: 0; pointer-events: none; }
+
+  /* 连开结果面板 */
+  #batchSheet { position: fixed; inset: 0; z-index: 120; display: flex; align-items: flex-end; justify-content: center;
+    background: #17121fc4; -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+    opacity: 0; transition: opacity .2s ease; }
+  #batchSheet.on { opacity: 1; }
+  #batchSheet[hidden] { display: none; }
+  .batch-panel { width: 100%; max-width: 520px; max-height: 84vh; display: flex; flex-direction: column; gap: 10px;
+    padding: 16px 16px calc(14px + env(safe-area-inset-bottom));
+    background: linear-gradient(180deg, #fbf6ea, #f3ecdc); border-radius: 22px 22px 0 0;
+    box-shadow: 0 -14px 40px -12px #000000a0, inset 0 1px 0 #fffdf8;
+    transform: translateY(18px); transition: transform .26s var(--ease); }
+  #batchSheet.on .batch-panel { transform: none; }
+  .batch-head { position: relative; padding-right: 40px; }
+  .batch-head h2 { margin: 0; font-size: 17px; letter-spacing: .02em; color: #241a2e; }
+  .batch-head p { margin: 5px 0 0; font-size: 12px; color: #241a2ea6; }
+  .batch-close { position: absolute; top: -4px; right: -4px; width: 32px; height: 32px; border: 0; border-radius: 50%;
+    background: #241a2e0f; color: #241a2e99; font-size: 19px; line-height: 1; }
+  .batch-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 2px; }
+  .batch-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .batch-item { position: relative; border: 2px solid var(--edge, #cbb894); border-radius: 12px;
+    padding: 4px 4px 6px; background: var(--slab, #f0e3cd);
+    box-shadow: 0 2px 0 #c9c3b6, 0 10px 16px -10px #2a1c1070, inset 0 0 0 1px #ffffff80;
+    animation: batch-in .42s var(--ease) both; animation-delay: calc(var(--i, 0) * 30ms); }
+  @keyframes batch-in { from { opacity: 0; transform: translateY(10px) scale(.97) } to { opacity: 1; transform: none } }
+  .batch-item .thumb { margin: 0; }
+  .batch-meta { margin-top: 5px; padding: 0 3px; }
+  .batch-meta strong { display: block; font-size: 12.5px; font-weight: 750; color: #241a2e;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .batch-meta small { display: block; margin-top: 2px; font-size: 10px; color: #241a2e99;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .batch-grade { position: absolute; top: 10px; left: 10px; padding: 2px 7px; border-radius: 999px;
+    font-size: 9.5px; font-style: normal; font-weight: 800; letter-spacing: .06em;
+    color: #fff; background: #2a2438; box-shadow: 0 1px 3px #00000060; }
+  .batch-grade.R { background: #2f5fb0; } .batch-grade.SR { background: #6b46b8; }
+  .batch-grade.SSR { background: #a9740f; }
+  .batch-grade.UR { background: linear-gradient(120deg, #e0507e, #a06bdc, #3f9de0); }
+  .batch-new { position: absolute; top: 10px; right: 10px; padding: 2px 6px; border-radius: 999px;
+    font-size: 9px; font-style: normal; font-weight: 800; letter-spacing: .08em; color: #2a1c05;
+    background: linear-gradient(140deg, #f6e6bd, #d8ad63); box-shadow: 0 1px 3px #00000040; }
+  .batch-actions { display: flex; gap: 9px; }
+  .batch-actions button { flex: 1; height: 46px; border: 0; border-radius: 14px;
+    font-size: 14px; font-weight: 750; letter-spacing: .04em; }
+  .batch-actions button[hidden] { display: none; }
+  .batch-more { background: #241a2e10; color: #241a2e; box-shadow: inset 0 0 0 1px #241a2e1f; }
+  .batch-ok { background: linear-gradient(135deg, #3b3354, #1d1830); color: #f6e6bd;
+    box-shadow: 0 6px 14px -8px #1d1426; }
+
   /* 开卡演出期间浮出的“轻触跳过”药丸（演出时底部按钮整体隐藏，所以独立定位） */
   .skip-hint { position: fixed; left: 50%; transform: translateX(-50%);
     bottom: calc(20px + env(safe-area-inset-bottom));
@@ -1342,6 +1401,7 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
       <div class="halo" aria-hidden="true"></div>
       <div class="orbit" aria-hidden="true"><i></i></div><div class="orbit second" aria-hidden="true"><i></i></div>
       <b class="pile-count" id="pileCount" hidden></b>
+      <button type="button" class="batch-btn" id="batchButton" hidden><span id="batchLabel">连开</span><b>×10</b></button>
       <div class="pack-shadow"></div>
       <div class="pack-wrap" id="packWrap">
         <canvas id="pack3d" aria-hidden="true"></canvas>
@@ -9579,6 +9639,7 @@ let save=load();
 const isNamesakeCard=key=>Object.hasOwn(save.nameOverrides,key);
 const loadCollectedPerson=key=>{const person=applyWish(loadPerson(key),save.cardWishes[key]),name=save.nameOverrides?.[key];return name?{...person,name}:person;};
 function storeSave(){
+  if(batchHold)return;
   try{localStorage.setItem(STORE,JSON.stringify(save));storageIssue=false;}
   catch{storageIssue=true;}
 }
@@ -12581,10 +12642,9 @@ function recoverPackInput(){
   stage.classList.remove('opening');pack3d.flyStart=0;pouch.removeAttribute('aria-busy');
   try{setTear(0);}catch(e){console.warn('Pack visual recovery interrupted',e);}
 }
-function finishPack(){
-  if(opening||progress<1||!pending||!hasPack())return;
-  opening=true;
-  pouch.setAttribute('aria-busy','true');
+/* 手机版：把“记账”从演出里拆出来 —— 单开与连开走同一条结算路径，概率/保底/奖杯完全一致 */
+function resolvePack(){
+  if(!pending)return null;
   let person=pending;
   revealQueue=[];
   const packKey=save.pending?.pack??save.currentPack,total=packCards(packKey);
@@ -12602,12 +12662,20 @@ function finishPack(){
   revealTotal=total;
   if(save.packs[packKey]){save.packs[packKey]--;if(!save.packs[packKey]){delete save.packs[packKey];save.currentPack=ownedPacks()[0]??'base:1';}}
   save.pending=null;
-  {const people=[person,...revealQueue];trophyOnPack(packKey,people);pityAfterPack(people);addCharge(people.map(p=>p.tier));}
+  const people=[person,...revealQueue];
+  {trophyOnPack(packKey,people);pityAfterPack(people);addCharge(people.map(p=>p.tier));}
   storeSave();counters();
-  const rect=pouch.getBoundingClientRect();
+  return {person,people,packKey,best:Math.max(...people.map(who=>who.tier)),rect:pouch.getBoundingClientRect()};
+}
+function finishPack(){
+  if(opening||progress<1||!pending||!hasPack())return;
+  opening=true;
+  pouch.setAttribute('aria-busy','true');
+  const result=resolvePack();
+  if(!result){opening=false;pouch.removeAttribute('aria-busy');return;}
+  const {person,best,rect}=result;
   stage.classList.add('opening');
   pack3d.flyStart=performance.now();wakePack();
-  const best=Math.max(person.tier,...revealQueue.map(who=>who.tier));
   const arrive=()=>{
     packFlyTimer=0;packArrive=null;
     stage.classList.remove('opening');
@@ -12831,6 +12899,127 @@ document.addEventListener('click',event=>{
   event.preventDefault();
   event.stopPropagation();
 },true);
+/* ---------- 手机版：一键连开（同一卡包一次开多包） ---------- */
+var batchHold=false,batchBusy=false,batchBtn=null,batchSheet=null,batchGrid=null;
+const BATCH_MAX=10;
+const bt=(zh,en)=>(LANG==='zh'||LANG==='zh-Hant')?zh:en;
+
+function batchCount(){
+  if(screen!=='home'||opening||batchBusy||dialog.open||progress>0)return 0;
+  const stageBox=stage;if(stageBox.classList.contains('swapping')||stageBox.classList.contains('opening'))return 0;
+  const key=save.currentPack;
+  if(!key||!(save.packs[key]>0))return 0;
+  if(packCards(key)!==1)return 0;      // 多张包本来就是一次开完
+  if(namePackKind())return 0;          // 需要先填名字的包不批量
+  if(packKind(key).famous)return 0;    // 名人的专属包保留完整演出
+  return Math.min(save.packs[key],BATCH_MAX);
+}
+function updateBatchButton(){
+  if(!batchBtn)return;
+  const n=batchCount();
+  batchBtn.hidden=n<2;
+  if(n>=2){
+    batchBtn.querySelector('#batchLabel').textContent=bt('连开','Open');
+    batchBtn.querySelector('b').textContent='×'+n;
+  }
+}
+/* 连开：不播演出，但每包都完整走一遍 resolvePack（同一套抽取、保底、奖杯、经验结算） */
+function openBatch(){
+  const n=batchCount();
+  if(n<2)return;
+  const key=save.currentPack;
+  const before=new Set(save.keys);
+  const people=[];let opened=0;
+  batchBusy=true;batchHold=true;
+  cancelTearFrame();
+  try{setTear(0);}catch(e){}
+  try{
+    for(let i=0;i<n;i++){
+      if(!(save.packs[key]>0))break;
+      save.currentPack=key;          // 中途抽空时 resolvePack 会切包，这里钉住同一包
+      createPending();
+      const result=resolvePack();
+      if(!result)break;
+      pending=null;revealQueue=[];
+      people.push(...result.people);
+      opened++;
+    }
+  }catch(e){console.warn('Batch open interrupted',e);}
+  batchHold=false;
+  pending=null;revealQueue=[];revealTotal=1;
+  try{storeSave();}catch(e){}
+  try{syncCurrentPack();}catch(e){}
+  batchBusy=false;
+  updateBatchButton();
+  if(!opened)return;
+  try{sfx('burst',Math.max(...people.map(who=>who.tier)));}catch(e){}
+  showBatchSheet(people,before,opened,key);
+}
+function buildBatchSheet(){
+  batchSheet=document.createElement('div');
+  batchSheet.id='batchSheet';batchSheet.hidden=true;
+  batchSheet.innerHTML='<div class="batch-panel" role="dialog" aria-modal="true" aria-labelledby="batchTitle">'
+    +'<div class="batch-head"><h2 id="batchTitle"></h2><p id="batchSub"></p>'
+    +'<button type="button" class="batch-close" id="batchClose" aria-label="关闭">×</button></div>'
+    +'<div class="batch-scroll"><div class="batch-grid" id="batchGrid"></div></div>'
+    +'<div class="batch-actions"><button type="button" class="batch-more" id="batchMore"></button>'
+    +'<button type="button" class="batch-ok" id="batchOk"></button></div></div>';
+  document.body.appendChild(batchSheet);
+  batchGrid=batchSheet.querySelector('#batchGrid');
+  batchSheet.addEventListener('click',event=>{if(event.target===batchSheet)closeBatch();});
+  batchSheet.querySelector('#batchClose').addEventListener('click',()=>closeBatch());
+  batchSheet.querySelector('#batchOk').addEventListener('click',()=>closeBatch());
+  batchSheet.querySelector('#batchMore').addEventListener('click',()=>closeBatch(true));
+}
+function closeBatch(again=false){
+  if(!batchSheet||batchSheet.hidden)return;
+  batchSheet.classList.remove('on');
+  batchSheet.hidden=true;
+  batchGrid.innerHTML='';
+  if(again){setTimeout(()=>{openBatch();},230);return;}
+  updateBatchButton();
+  try{checkTrophies();}catch(e){}
+  try{playCharge();}catch(e){}
+}
+const ageText=months=>months<12?months+bt('个月','mo'):Math.floor(months/12)+bt('岁','y')+(months%12?(bt('',' ')+months%12+bt('个月','mo')):'');
+function showBatchSheet(people,before,opened,key){
+  if(!batchSheet)buildBatchSheet();
+  const list=people.slice().sort((a,b)=>b.tier-a.tier);
+  const fresh=people.filter(who=>!before.has(personKey(who))).length;
+  const best=list[0]?list[0].tier:0;
+  batchSheet.querySelector('#batchTitle').textContent=bt('连开 '+opened+' 包','Opened '+opened+' packs');
+  batchSheet.querySelector('#batchSub').textContent=bt('新收录 '+fresh+' 张 · 最高 '+RARITIES[best].key,
+    fresh+' new · best '+RARITIES[best].key);
+  batchGrid.innerHTML=list.map((p,i)=>{
+    const grade=RARITIES[p.tier].key,isNew=!before.has(personKey(p));
+    return '<article class="batch-item rarity-frame '+grade+'" style="--i:'+Math.min(i,12)+'">'
+      +'<span class="thumb"><canvas width="336" height="176" aria-hidden="true"></canvas></span>'
+      +'<div class="batch-meta"><strong>'+safe(nameOf(p))+'</strong><small>'+safe(p.place)+' · '+ageText(p.age)+'</small></div>'
+      +'<i class="batch-grade '+grade+'">'+grade+'</i>'+(isNew?'<i class="batch-new">NEW</i>':'')
+      +'</article>';
+  }).join('');
+  const canvases=[...batchGrid.querySelectorAll('canvas')];
+  let painted=0;
+  const paintSome=()=>{
+    const end=Math.min(painted+3,canvases.length);
+    for(;painted<end;painted++)portrait(canvases[painted],list[painted]);
+    if(painted<canvases.length)requestAnimationFrame(paintSome);
+  };
+  requestAnimationFrame(paintSome);
+  const left=save.packs[key]>0?Math.min(save.packs[key],BATCH_MAX):0;
+  const moreBtn=batchSheet.querySelector('#batchMore');
+  moreBtn.hidden=left<2;
+  moreBtn.textContent=bt('再连开 ×'+left,'Open '+left+' more');
+  batchSheet.querySelector('#batchOk').textContent=bt('收下','Done');
+  batchSheet.hidden=false;
+  void batchSheet.offsetWidth;
+  batchSheet.classList.add('on');
+}
+batchBtn=byId('batchButton');
+if(batchBtn)batchBtn.addEventListener('click',event=>{event.preventDefault();openBatch();});
+{const rawRenderPile=renderPile;renderPile=function(){rawRenderPile();updateBatchButton();};}
+requestAnimationFrame(updateBatchButton);
+
 byId('againButton').addEventListener('click',()=>advanceResult());
 {
   const view=views.result;

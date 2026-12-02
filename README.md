@@ -21,6 +21,15 @@
 - 跳过只结束演出，不会误触“下一张/下一包”（点击会被 420ms 护栏吞掉）。
 - 演出期间底部浮出「轻触跳过 / Tap to skip」药丸提示，跳过或演出结束后消失。
 
+## 一键连开
+
+基础包（1 张/包）库存 ≥2 时，卡包下方出现「连开 ×N」按钮：一次最多 10 包，不播演出，直接结算并弹出结果网格（缩略图 / 稀有度 / NEW 标记 / 最高稀有度统计），可连续「再连开」直到开完。
+
+- 每包仍然走一遍完整结算（`resolvePack`）：概率、UR 保底、卡包保底、奖杯计数、经验与等级、图鉴去重全部与单开一致；
+- 批量期间的存档写入合并为一次（`batchHold`），避免十几次 `localStorage` 写入造成掉帧；
+- 连开不改变抽取顺序与随机数序列，单开与连开的期望产出相同；
+- 多张包（10 张/包）、名人包、前世/同名包不参与连开，保留原本的演出。
+
 ## 流畅度
 
 - 移除原版两处人为限帧：特效层 `30ms` 节流（约 33fps）与首页卡包 `40ms` 节流（约 25fps），动画统一跟随 `requestAnimationFrame`，即设备当前刷新率。
@@ -32,13 +41,13 @@
 
 ```bash
 # Android（无需 Gradle，需 ANDROID_HOME 指向 SDK）
-cd android && bash build.sh          # 产出 千亿分之一-v1.2.0.apk
+cd android && bash build.sh          # 产出 千亿分之一-v1.3.0.apk
 
 # iOS（未签名 IPA，需要 macOS + Xcode）
 # 推送到 port 分支后由 .github/workflows/ios.yml 在 macos-15-intel 上构建
 ```
 
-版本：Android `versionCode 5 / 1.2.0`，iOS `CURRENT_PROJECT_VERSION 5 / MARKETING_VERSION 1.2.0`，包名 `com.billion.cards`。
+版本：Android `versionCode 6 / 1.3.0`，iOS `CURRENT_PROJECT_VERSION 6 / MARKETING_VERSION 1.3.0`，包名 `com.billion.cards`。
 
 ## 目录
 
