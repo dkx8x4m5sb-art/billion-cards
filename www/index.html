@@ -1300,12 +1300,15 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
 
   /* 开卡演出期间浮出的“轻触跳过”药丸（演出时底部按钮整体隐藏，所以独立定位） */
   .skip-hint { position: fixed; left: 50%; transform: translateX(-50%);
-    bottom: calc(20px + env(safe-area-inset-bottom));
-    padding: 8px 15px; border-radius: 999px; background: rgba(23,22,58,.72); color: #f7f1e6;
+    bottom: calc(18px + env(safe-area-inset-bottom));
+    padding: 9px 16px; border-radius: 999px;
+    background: rgba(26,21,44,.9); color: #f8eccf;
     font-size: 12px; letter-spacing: .16em; text-indent: .16em; line-height: 1;
+    box-shadow: inset 0 0 0 1px #e6c27a59, 0 8px 18px -12px #1a1030;
     -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-    opacity: 0; transition: opacity .18s ease; pointer-events: none; z-index: 61; }
-  .skip-hint.on { opacity: .92; transition: opacity .25s ease .5s; }
+    opacity: 0; transition: opacity .12s ease; pointer-events: none; z-index: 61; }
+  /* 演出窗口很短（自动入场约 0.5s），提示必须几乎立刻出现，否则会与“下一包”按钮抢位 */
+  .skip-hint.on { opacity: .95; transition: opacity .18s ease .06s; }
   /* 离线提示条 */
   .offline-toast { position: fixed; left: 50%; bottom: calc(120px + env(safe-area-inset-bottom));
     transform: translate(-50%, 8px); background: #221b25ee; color: #f7f1e6; font-size: 12.5px;
@@ -12882,7 +12885,9 @@ skipHint.className='skip-hint';
 skipHint.setAttribute('aria-hidden','true');
 const skipHintText=()=>/^zh/i.test(document.documentElement.lang||'')?'轻触跳过':'Tap to skip';
 skipHint.textContent=skipHintText();
-views.result.appendChild(skipHint);
+/* 挂到 body：结果页入场动画会给 #resultView 加 transform，
+   若药丸留在视图内，fixed 会退化成相对该容器定位，直接落到“下一包”按钮身上被遮住 */
+document.body.appendChild(skipHint);
 document.addEventListener('langchange',()=>{skipHint.textContent=skipHintText();});
 new MutationObserver(()=>skipHint.classList.toggle('on',!!ctaRow&&ctaRow.classList.contains('waiting')&&screen==='result'))
   .observe(ctaRow,{attributes:true,attributeFilter:['class']});

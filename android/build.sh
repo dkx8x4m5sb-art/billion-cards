@@ -4,7 +4,7 @@ set -e
 SDK="${ANDROID_HOME:-/root/android-sdk}"
 BT="$SDK/build-tools/34.0.0"
 PLATFORM="$SDK/platforms/android-34/android.jar"
-APK_NAME="千亿分之一-v1.4.0.apk"
+APK_NAME="千亿分之一-v1.4.1.apk"
 
 rm -rf build
 mkdir -p build/gen build/classes build/dex
