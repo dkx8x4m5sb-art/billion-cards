@@ -1,0 +1,14 @@
+node_modules/
+ios/node_modules/
+ios/ios/App/Pods/
+ios/ios/App/App/public/
+ios/build/
+android/build/
+Pods/
+*.apk
+*.ipa
+*.idsig
+*.keystore
+*.jks
+*.DS_Store
+ios/xcodebuild.log
