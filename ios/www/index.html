@@ -1249,6 +1249,7 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
   .batch-btn:active { transform: translateX(-50%) scale(.95); }
   .batch-btn[hidden] { display: none; }
   .stage.opening .batch-btn, .stage.swapping .batch-btn { opacity: 0; pointer-events: none; }
+  .chest-collecting .batch-btn { display: none; }
 
   /* 连开结果面板 */
   #batchSheet { position: fixed; inset: 0; z-index: 120; display: flex; align-items: flex-end; justify-content: center;
@@ -12900,19 +12901,20 @@ document.addEventListener('click',event=>{
   event.stopPropagation();
 },true);
 /* ---------- 手机版：一键连开（同一卡包一次开多包） ---------- */
-var batchHold=false,batchBusy=false,batchBtn=null,batchSheet=null,batchGrid=null;
-const BATCH_MAX=10;
+var batchHold=false,batchBusy=false,batchBtn=null,batchSheet=null,batchGrid=null,batchSheetPending=null;
+const BATCH_MAX=10,BATCH_MAX_CARDS=24;
+/* 连开出到这一档及以上才播开卡演出：R 在低等级约占 15%~20%，按 R 触发几乎每批都会被打断 */
+const BATCH_REVEAL_TIER=2;
 const bt=(zh,en)=>(LANG==='zh'||LANG==='zh-Hant')?zh:en;
 
 function batchCount(){
-  if(screen!=='home'||opening||batchBusy||dialog.open||progress>0)return 0;
+  if(screen!=='home'||opening||batchBusy||dialog.open||progress>0||chestBusy||grip)return 0;
   const stageBox=stage;if(stageBox.classList.contains('swapping')||stageBox.classList.contains('opening'))return 0;
   const key=save.currentPack;
   if(!key||!(save.packs[key]>0))return 0;
-  if(packCards(key)!==1)return 0;      // 多张包本来就是一次开完
-  if(namePackKind())return 0;          // 需要先填名字的包不批量
-  if(packKind(key).famous)return 0;    // 名人的专属包保留完整演出
-  return Math.min(save.packs[key],BATCH_MAX);
+  if(namePackKind())return 0;          // 前世/同名包每包都要先填名字，无法批量
+  const per=packCards(key);
+  return Math.min(save.packs[key],BATCH_MAX,Math.max(1,Math.floor(BATCH_MAX_CARDS/per)));
 }
 function updateBatchButton(){
   if(!batchBtn)return;
@@ -12953,7 +12955,22 @@ function openBatch(){
   updateBatchButton();
   if(!opened)return;
   try{sfx('burst',Math.max(...people.map(who=>who.tier)));}catch(e){}
-  showBatchSheet(people,before,opened,key);
+  const rares=people.filter(who=>who.tier>=BATCH_REVEAL_TIER).sort((a,b)=>b.tier-a.tier);
+  batchSheetPending={people,before,opened,key};
+  if(rares.length){                      // 出了稀有卡：按原版演出播最高稀有度那张，看完再给结果面板
+    revealTotal=1;
+    revealQueue=[];
+    try{renderPerson(rares[0],'home',true);}
+    catch(e){console.warn('Batch reveal interrupted',e);flushBatchSheet();}
+    return;
+  }
+  flushBatchSheet();
+}
+function flushBatchSheet(){
+  const pending=batchSheetPending;
+  if(!pending)return;
+  batchSheetPending=null;
+  showBatchSheet(pending.people,pending.before,pending.opened,pending.key);
 }
 function buildBatchSheet(){
   batchSheet=document.createElement('div');
@@ -13028,6 +13045,24 @@ window.__back=function(){
     return 'exit';
   }catch(e){return 'exit';}
 };
+{const rawUpdateAgain=updateAgain;
+ updateAgain=function(source){
+   rawUpdateAgain(source);
+   if(batchSheetPending&&source==='home'&&!revealQueue.length){
+     byId('againLabel').textContent=bt('查看全部 '+batchSheetPending.people.length+' 张','See all '+batchSheetPending.people.length);
+   }
+ };}
+{const rawPrepareNext=prepareNext;
+ prepareNext=function(){
+   const held=!!batchSheetPending;
+   rawPrepareNext();
+   if(held)setTimeout(flushBatchSheet,260);
+ };}
+{const rawPlayCharge=playCharge;
+ playCharge=function(){
+   if(batchSheet&&!batchSheet.hidden)return;   // 结果面板打开时不放经验，关掉后再补
+   return rawPlayCharge();
+ };}
 batchBtn=byId('batchButton');
 if(batchBtn)batchBtn.addEventListener('click',event=>{event.preventDefault();openBatch();});
 {const rawRenderPile=renderPile;renderPile=function(){rawRenderPile();updateBatchButton();};}

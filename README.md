@@ -23,7 +23,9 @@
 
 ## 一键连开
 
-基础包（1 张/包）库存 ≥2 时，卡包下方出现「连开 ×N」按钮：一次最多 10 包，不播演出，直接结算并弹出结果网格（缩略图 / 稀有度 / NEW 标记 / 最高稀有度统计），可连续「再连开」直到开完。
+任意卡包库存 ≥2 时，卡包下方出现「连开 ×N」按钮：一次最多 10 包（同时按张数封顶 24 张，所以 10 张包一次开 2 包），不播演出，直接结算并弹出结果网格（缩略图 / 稀有度 / NEW 标记 / 最高稀有度统计），可连续「再连开」直到开完。
+
+**出了 SR 及以上**时，先按原版流程播放那张最高稀有度卡的开卡演出（可轻触跳过），底部按钮变成「查看全部 N 张」，点它才会回到首页并弹出结果面板。阈值是 `BATCH_REVEAL_TIER`（默认 2 = SR）：R 在低等级约占 15%~20%，按 R 触发几乎每批都会被打断。
 
 - 每包仍然走一遍完整结算（`resolvePack`）：概率、UR 保底、卡包保底、奖杯计数、经验与等级、图鉴去重全部与单开一致；
 - 批量期间的存档写入合并为一次（`batchHold`），避免十几次 `localStorage` 写入造成掉帧；
@@ -41,13 +43,13 @@
 
 ```bash
 # Android（无需 Gradle，需 ANDROID_HOME 指向 SDK）
-cd android && bash build.sh          # 产出 千亿分之一-v1.3.0.apk
+cd android && bash build.sh          # 产出 千亿分之一-v1.4.0.apk
 
 # iOS（未签名 IPA，需要 macOS + Xcode）
 # 推送到 port 分支后由 .github/workflows/ios.yml 在 macos-15-intel 上构建
 ```
 
-版本：Android `versionCode 6 / 1.3.0`，iOS `CURRENT_PROJECT_VERSION 6 / MARKETING_VERSION 1.3.0`，包名 `com.billion.cards`。
+版本：Android `versionCode 7 / 1.4.0`，iOS `CURRENT_PROJECT_VERSION 7 / MARKETING_VERSION 1.4.0`，包名 `com.billion.cards`。
 
 ## 目录
 
