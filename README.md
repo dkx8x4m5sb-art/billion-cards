@@ -1,5 +1,7 @@
 # 千亿分之一 · 1 in 100 Billion（手机版）
 
+当前版本 **1.5.0**：礼物码、礼物工坊、关于页。
+
 把 [100bcards.com](https://100bcards.com/) 的单文件网页应用装进原生壳，Android / iOS 双端运行。
 网页层保持原版 1:1（卡面、卡包、动画、文案全部来自原版），只做手机端必要的四处改动：
 
@@ -104,22 +106,68 @@ max 32.2 ms
 
 1.4.4 改为 1080×2160、球体 2×2 采样（运算量降到 1/4）、编码用 JPEG 0.92，同一张图生成时间降到十几毫秒。纹理在卡片上只显示 200pt 宽，肉眼无差别。
 
+## 礼物码
+
+游戏里有一个自带的礼物码体系（「礼物」按钮，单卡分享），1.5.0 在它旁边加了一套**礼包码**，可以送整包或指定的卡。
+
+**格式**：Crockford Base32（字母表去掉 `I O 0 1`，避免手抄混淆），5 字符一组。标准包约 15~30 字符，10 张自定义包约 200 字符。末尾带 CRC32，任何一位抄错都会被拒收，不会发出错误的卡。
+
+**两种内容**：
+
+| 类型 | 载荷 | 兑换结果 |
+|---|---|---|
+| 标准包 | 包类型 + 张数（如 `rare:5`） | 库存 +1，内容仍由游戏抽取 |
+| 自定义包 | 每张卡的 `id:age` 与稀有度 | 生成一个内容固定的「礼物包」，落在包槽里，开包照常播演出 |
+
+**防伪边界**：纯离线应用没有服务器，密钥和数据都在客户端，所以礼物码只能防手误和随手篡改，**不能防逆向**。这一点在隐私政策里也写明了。
+
+**兑换**：首页右下「关于」（感叹号）→ 礼物码 → 粘贴。同一个码在同一存档只能兑一次（`usedGiftCodes`），记录写进 `giftLog`。
+
+礼物包与普通包走同一条结算链路（`resolvePack`），但**不推进也不重置保底**——它不参与抽卡，不该影响你的 UR 计数。经验、图鉴、奖杯照常。
+
+## 礼物工坊（独立 App）
+
+`com.billion.gift`，与游戏共用同一份 `index.html` 和人物数据（`window.__giftCore` 暴露只读接口），启动时注入 `__APP_MODE="studio"` 直接进编辑器。这样做的原因是：**礼物码里的每一张卡都要在游戏里被准确重建**，两份独立实现迟早会漂移。
+
+三个能力：
+
+- **配标准包**：选包类型与张数（1/3/5/10），填礼包名和留言。
+- **配自定义包**：搜人 → 加进清单 → 逐张调年龄。最多 24 张。
+- **日志**：每次生成留一条记录（时间、类型、名称、摘要、码），可按「全部 / 仅标准包 / 仅自定义」导出为文本并复制。日志存在独立键 `billion-gift-studio`，不碰游戏存档。
+
+**找人**的逻辑分两路：
+
+- 历史人物（1982 位）全量索引，输入「李白」直接命中；
+- 普通人是按 id 生成的（id 空间约 1e11），无法全量索引，所以每次随机扫 30 万个 id 做匹配，可以「再挖一批」。名字片段也能搜，输入「素帕」能找出几十个同族名字，再用年龄、出生地、出生年份收窄。
+
+卡片年龄按**月龄**存储（`id:age`，age 单位是月），界面上显示为岁。生成时会校验 `age ≤ maxAge`，超界的码游戏端会拒收。
+
+## 关于页
+
+1.5.0 修掉了两个一直点不开的入口。原因不是链接写错，而是壳层的捕获式拦截：`showAbout()` 里原本是 `<a href="/privacy">` 这类站内绝对路径，壳层为了避免 `file://` 跳到根目录白屏，把所有 `href^="/"` 的点击 `preventDefault` 了，所以点了没有任何反应。
+
+现在改成对话框内部导航：隐私政策是自拟的全文（六条，写明本地存储、无网络权限、礼物码不含个人信息、无第三方 SDK），联系方式是 `noreply.furina@gmail.com`，点「复制邮箱」写入剪贴板。
+
 ## 构建
 
 ```bash
 # Android（无需 Gradle，需 ANDROID_HOME 指向 SDK）
-cd android && bash build.sh          # 产出 千亿分之一-v1.4.4.apk
+cd android && bash build.sh          # 产出 千亿分之一-v1.5.0.apk
+cd android-gift && bash build.sh     # 产出 礼物工坊-v1.0.0.apk（构建时注入 studio 标记）
 
 # iOS（未签名 IPA，需要 macOS + Xcode）
 # 推送到 port 分支后由 .github/workflows/ios.yml 在 macos-15-intel 上构建
 ```
 
-版本：Android `versionCode 11 / 1.4.4`，iOS `CURRENT_PROJECT_VERSION 11 / MARKETING_VERSION 1.4.4`，包名 `com.billion.cards`。
+版本：游戏 Android `versionCode 12 / 1.5.0`、iOS `CURRENT_PROJECT_VERSION 12 / MARKETING_VERSION 1.5.0`，包名 `com.billion.cards`；
+工坊 Android `versionCode 1 / 1.0.0`、iOS `1 / 1.0.0`，包名 `com.billion.gift`。
 
 ## 目录
 
 ```
-www/index.html      原版单文件应用 + 手机端补丁
-android/            原生 WebView 壳（aapt2 + javac + d8 + apksigner）
-ios/                Capacitor 6 工程 + 未签名 IPA 构建流程
+www/index.html      原版单文件应用 + 手机端补丁（游戏与工坊共用）
+www/studio.js       礼物工坊界面，只在 __APP_MODE="studio" 时挂载
+android/            游戏的原生 WebView 壳（aapt2 + javac + d8 + apksigner）
+android-gift/       工坊的壳，同一套构建脚本，换包名与启动标记
+ios/                Capacitor 6 工程 + 未签名 IPA 构建流程（两个 job）
 ```

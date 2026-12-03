@@ -1122,7 +1122,17 @@ body.fresh .lang-button,body.fresh .about-button{visibility:visible}
 .about-button{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:0;border-radius:99px;color:var(--muted,#7a7066);background:transparent;box-shadow:inset 0 0 0 1px #221b2524;cursor:pointer}
 .about-button svg{width:14px;height:14px}
 .about-button:active{transform:scale(.95)}
-.about-links{display:grid;gap:6px}.about-nav{display:flex;align-items:center;gap:10px;padding:12px;border-radius:10px;color:var(--ink);text-decoration:none;background:#221b2508;box-shadow:inset 0 0 0 1px #221b2514;font-size:14px;font-weight:650}.about-nav-icon{display:flex}.about-nav-icon svg{width:17px;height:17px}.about-chevron{margin-left:auto;font-size:20px;color:var(--muted)}.about-nav:active{transform:scale(.98)}
+.about-links{display:grid;gap:6px}
+  button.about-nav{width:100%;box-sizing:border-box;background:none;border:0;font:inherit;text-align:left;cursor:pointer}
+  .about-nav-label{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+  .about-nav-label em{font-style:normal;font-size:11px;font-weight:500;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .about-version{margin:14px 0 0;text-align:center;font-size:11px;letter-spacing:.08em;color:var(--muted)}
+  .about-body{font-size:13.5px;line-height:1.72;color:var(--ink)}
+  .about-body p{margin:0 0 10px}
+  .about-body ul{margin:0 0 10px;padding-left:18px}
+  .about-body li{margin:0 0 7px}
+  .about-mail{margin:6px 0 10px;padding:12px;border-radius:10px;background:#f1ece0;text-align:center;font:700 15px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.02em;word-break:break-all;-webkit-user-select:text;user-select:text}
+  .about-dim{font-size:11.5px;color:var(--muted)}.about-nav{display:flex;align-items:center;gap:10px;padding:12px;border-radius:10px;color:var(--ink);text-decoration:none;background:#221b2508;box-shadow:inset 0 0 0 1px #221b2514;font-size:14px;font-weight:650}.about-nav-icon{display:flex}.about-nav-icon svg{width:17px;height:17px}.about-chevron{margin-left:auto;font-size:20px;color:var(--muted)}.about-nav:active{transform:scale(.98)}
 @media(max-width:360px){.home-foot .foot-left{gap:4px}.lang-button{max-width:104px;overflow:hidden}.lang-button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 
 html:not(:lang(zh)):not(:lang(zh-Hant)):not(:lang(ja)):not(:lang(ko)) .entry{letter-spacing:.01em;gap:5px;padding:0 6px;min-width:0}
@@ -9031,6 +9041,8 @@ const PACK_KINDS={
   gold:{name:'黄金包',groups:null,weights:[0,0,0,1,0],lon:null},
   past:{name:'前世回忆包',groups:null,weights:NAME_PACK_WEIGHTS,lon:null},
   namesake:{name:'同名之缘包',groups:null,weights:NAME_PACK_WEIGHTS,lon:null},
+  // 礼物包：内容由礼物码预置，不参与抽卡与保底
+  gift:{name:'礼物包',groups:null,weights:BASE_CARD_WEIGHTS,lon:null,shelf:'normal',gift:true,cards:1},
 };
 // Country and era packs: a filter on who can be inside, and a rare twin for each country.
 PACK_KINDS.cn={name:'中国包',groups:null,weights:BASE_CARD_WEIGHTS,lon:105,sky:'asia',filter:{profiles:["chinaEarly", "chinaImperial", "chinaModern"],places:null,countries:["CN", "TW", "HK", "MO"]},shelf:'normal'};
@@ -9119,8 +9131,16 @@ for(const [key,name,region] of [
   PACK_KINDS[key]={name,region,groups:region?PACK_KINDS[region].groups:null,
     shelf:gold?'gold':'purple',famous:gold?{regularTiers:[3],urChance:.05}:FAMOUS_PACK_ODDS};
 }
-const packKind=key=>PACK_KINDS[String(key).split(':')[0]]??PACK_KINDS.base;
-const packCards=key=>Number(String(key).split(':')[1])||1;
+const packKind=key=>PACK_KINDS[String(key)]??PACK_KINDS[String(key).split(':')[0]]??PACK_KINDS.base;
+const packCards=key=>{const kind=packKind(key);return kind.gift?(kind.cards||1):(Number(String(key).split(':')[1])||1);};
+// 每个礼物包在 PACK_KINDS 里挂一个独立条目，名字与张数来自存档，纹理缓存按 gift:0/gift:1 自然分开
+function syncGiftKinds(){
+  for(const name of Object.keys(PACK_KINDS))if(name.startsWith('gift:'))delete PACK_KINDS[name];
+  const list=save.gifts??[];
+  list.forEach((gift,index)=>{
+    PACK_KINDS['gift:'+index]={name:gift.n||'礼物包',groups:null,weights:BASE_CARD_WEIGHTS,lon:null,shelf:'normal',gift:true,cards:(gift.cards??[]).length||1};
+  });
+}
 function packTiers(key){
   const kind=packKind(key);
   return kind.famous?[...kind.famous.regularTiers,4].map(tier=>RARITIES[tier].key):
@@ -9592,6 +9612,7 @@ function advanceDrama(state,person,queue){
   return {left,targets,queue};
 }
 
+const APP_VERSION='1.5.0';
 const STORE='human-archive-pixel-2';
 let storageIssue=false;
 function validKey(key){
@@ -9602,6 +9623,7 @@ function validKey(key){
 function validPackKey(key){
   if(typeof key!=='string')return false;
   const [kind,cards,extra]=key.split(':');
+  if(kind==='gift')return extra===undefined&&/^\d{1,4}$/.test(cards);
   if(!Object.hasOwn(PACK_KINDS,kind))return false;
   return PACK_KINDS[kind].famous?cards==='1'&&extra===undefined:
     [1,3,5,10].includes(Number(cards));
@@ -9617,8 +9639,17 @@ function readUrPity(value,keys,gifted){
   const gifts=new Set(gifted);
   return keys.some(key=>!gifts.has(key)&&loadPerson(key).tier===4)?-1:0;
 }
+function readGifts(raw){
+  if(!Array.isArray(raw))return [];
+  return raw.slice(0,60).map(gift=>{
+    if(!gift||!Array.isArray(gift.cards))return null;
+    const cards=gift.cards.filter(validKey).slice(0,24);
+    if(!cards.length)return null;
+    return {n:typeof gift.n==='string'?gift.n.slice(0,40):'',m:typeof gift.m==='string'?gift.m.slice(0,160):'',cards,t:Number.isSafeInteger(gift.t)?gift.t:0};
+  }).filter(Boolean);
+}
 function load(){
-  const fresh={keys:[],favorites:[],pending:null,draws:0,sound:true,guideSeen:false,wishHistory:[],cardWishes:{},drama:dramaState(),packs:{'base:1':BASE_START},baseLimited:true,chests:0,pity:{off:false,boost:0},pitySR:{off:false,boost:0},urPity:0,currentPack:'base:1',market:null,gifted:[],pastLives:{},nameOverrides:{},freeUsed:[],giftDay:null,trophy:null,level:{lv:1,charge:0},parked:{}};
+  const fresh={keys:[],favorites:[],pending:null,gifts:[],giftLog:[],usedGiftCodes:[],draws:0,sound:true,guideSeen:false,wishHistory:[],cardWishes:{},drama:dramaState(),packs:{'base:1':BASE_START},baseLimited:true,chests:0,pity:{off:false,boost:0},pitySR:{off:false,boost:0},urPity:0,currentPack:'base:1',market:null,gifted:[],pastLives:{},nameOverrides:{},freeUsed:[],giftDay:null,trophy:null,level:{lv:1,charge:0},parked:{}};
   try{
     const raw=JSON.parse(localStorage.getItem(STORE));
     if(!raw)return fresh;
@@ -9659,13 +9690,14 @@ function load(){
         pending=null;
       }
     }
-    return {keys,favorites,wishHistory,cardWishes,pending,draws:Number.isSafeInteger(raw.draws)&&raw.draws>=0?raw.draws:0,sound:raw.sound!==false,guideSeen:raw.guideSeen===true,drama,packs,currentPack,market,gifted,pastLives,nameOverrides,freeUsed,giftDay,trophy,level,parked,baseLimited:true,chests:Number.isSafeInteger(raw.chests)&&raw.chests>=0?raw.chests:0,pity:readPity(raw.pity,.8,keys),pitySR:readPity(raw.pitySR,.5,keys),urPity};
+    return {keys,favorites,wishHistory,cardWishes,pending,draws:Number.isSafeInteger(raw.draws)&&raw.draws>=0?raw.draws:0,sound:raw.sound!==false,guideSeen:raw.guideSeen===true,drama,packs,currentPack,market,gifted,pastLives,nameOverrides,freeUsed,giftDay,gifts:readGifts(raw.gifts),giftLog:Array.isArray(raw.giftLog)?raw.giftLog.slice(-200).filter(e=>e&&typeof e==='object'):[],usedGiftCodes:Array.isArray(raw.usedGiftCodes)?raw.usedGiftCodes.filter(c=>typeof c==='string'&&c.length<24).slice(-400):[],trophy,level,parked,baseLimited:true,chests:Number.isSafeInteger(raw.chests)&&raw.chests>=0?raw.chests:0,pity:readPity(raw.pity,.8,keys),pitySR:readPity(raw.pitySR,.5,keys),urPity};
   }catch{
     storageIssue=true;
     return fresh;
   }
 }
 let save=load();
+syncGiftKinds();
 const isNamesakeCard=key=>Object.hasOwn(save.nameOverrides,key);
 const loadCollectedPerson=key=>{const person=applyWish(loadPerson(key),save.cardWishes[key]),name=save.nameOverrides?.[key];return name?{...person,name}:person;};
 function storeSave(){
@@ -12496,6 +12528,16 @@ function parkPending(){ // set the pre-drawn pack aside, untouched, until the pl
 function createPending(){
   if(pending&&(save.pending?.pack??'base:1')!==save.currentPack)parkPending();
   if(pending)return;
+  if(packKind(save.currentPack).gift){ // 礼物包：内容全部预置，不抽卡也不动保底
+    const gift=save.gifts?.[Number(String(save.currentPack).split(':')[1])];
+    const cards=(gift?.cards??[]).filter(validKey);
+    if(!cards.length)return;
+    const first=loadPerson(cards[0]);
+    pending=first;
+    save.pending={cards:[personKey(first)],queue:save.drama.queue.slice(),wishId:first.wishId,pack:save.currentPack,
+      rest:cards.slice(1).map(key=>{const who=loadPerson(key);return {key,wishId:who.wishId,queue:save.drama.queue.slice(),tier:who.tier};})};
+    storeSave();counters();return;
+  }
   const parked=save.parked?.[save.currentPack];
   if(parked){
     delete save.parked[save.currentPack];
@@ -12687,10 +12729,10 @@ function resolvePack(){
   let person=pending;
   revealQueue=[];
   const packKey=save.pending?.pack??save.currentPack,total=packCards(packKey);
-  const pityProgress=packPityProgress(),rest=save.pending?.rest;
+  const pityProgress=packPityProgress(),rest=save.pending?.rest,giftPack=!!packKind(packKey).gift;
   const collect=(who,queue)=>{
     collectCard(who,queue);
-    advancePackPity(pityProgress,who.tier);
+    if(!giftPack)advancePackPity(pityProgress,who.tier);
   };
   if(save.pending?.name&&packKey.split(':')[0]==='past'){(save.pastLives??={})[personKey(person)]=save.pending.name;pastName='';}
   if(save.pending?.name&&packKey.split(':')[0]==='namesake'){(save.nameOverrides??={})[personKey(person)]=save.pending.name;person={...person,name:save.pending.name};pastName='';}
@@ -12702,7 +12744,7 @@ function resolvePack(){
   if(save.packs[packKey]){save.packs[packKey]--;if(!save.packs[packKey]){delete save.packs[packKey];save.currentPack=ownedPacks()[0]??'base:1';}}
   save.pending=null;
   const people=[person,...revealQueue];
-  {trophyOnPack(packKey,people);pityAfterPack(people);addCharge(people.map(p=>p.tier));}
+  {trophyOnPack(packKey,people);if(!giftPack)pityAfterPack(people);addCharge(people.map(p=>p.tier));}
   storeSave();counters();
   return {person,people,packKey,best:Math.max(...people.map(who=>who.tier)),rect:pouch.getBoundingClientRect()};
 }
@@ -13535,7 +13577,7 @@ const giftSeal=(()=>{
     return out.replace(/(.{5})(?=.)/g,'$1-');
   }
   function decode(text){
-    const clean=String(text).toUpperCase().replace(/O/g,'0').replace(/[^0-9A-Z]/g,'').replace(/0/g,'Q').replace(/1/g,'J').replace(/I/g,'J');
+    const clean=String(text).toUpperCase().replace(/O/g,'0').replace(/[^0-9A-Z]/g,'').replace(/0/g,'Q').replace(/1/g,'J').replace(/I/g,'J'); // L 是字母表里的合法字符，不能并入 J
     if(clean.length!==25)return null;
     let all=0n;for(const ch of clean){const k=ALPHA.indexOf(ch);if(k<0)return null;all=all<<5n|BigInt(k);}
     const t1=Number(all&0xffffffffn),t0=Number(all>>32n&0x1fffffffn);let lo=Number(all>>61n&0xffffffffn),hi=Number(all>>93n&0xffffffffn);
@@ -13549,7 +13591,131 @@ const giftSeal=(()=>{
   }
   const bits=code=>{let all=0n;for(const ch of code.replace(/-/g,''))all=all<<5n|BigInt(ALPHA.indexOf(ch));const out=[];for(let i=124;i>=0;i--)out.push(Number(all>>BigInt(i)&1n));return out;};
   const fromBits=list=>{let all=0n;for(const b of list)all=all<<1n|BigInt(b);let out='';for(let i=0;i<25;i++){out=ALPHA[Number(all&31n)]+out;all>>=5n;}return out;};
-  return {encode,decode,bits,fromBits};
+  return {encode,decode,bits,fromBits,keys,crypt,tag,mix};
+})();
+// ---- 礼包码：可携带卡包或自定义卡片清单 ----
+// 与原版单卡礼物码共用同一套密钥与 SPN 原语，长度按内容浮动，末尾带 CRC32 抗手误。
+const packSeal=(()=>{
+  const ALPHA='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const {keys,crypt,tag,mix}=giftSeal;
+  const VERSION=6;
+  const kinds=Object.keys(PACK_KINDS).filter(name=>!name.startsWith('gift'));
+  const crcTable=(()=>{const table=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;table[n]=c>>>0;}return table;})();
+  function crc32(bytes){
+    let c=0xffffffff;
+    for(let i=0;i<bytes.length;i++)c=crcTable[(c^bytes[i])&255]^(c>>>8);
+    return (c^0xffffffff)>>>0;
+  }
+  // 按字节生成密钥流：长度任意，不依赖对齐；改动任何一位都会让 CRC32 对不上
+  const keyByte=index=>{
+    const a=keys[index&31],b=keys[(index*13+7)&31];
+    return (mix((a^Math.imul(index+1,0x9e3779b9))>>>0,b)>>>7)&255;
+  };
+  function seal(plain){
+    const out=new Uint8Array(plain.length);
+    for(let i=0;i<plain.length;i++)out[i]=plain[i]^keyByte(i);
+    return out;
+  }
+  const unseal=seal;
+  const toCode=bytes=>{
+    let all=0n;for(const b of bytes)all=all<<8n|BigInt(b);
+    const chars=Math.ceil(bytes.length*8/5);
+    let out='';
+    for(let i=0;i<chars;i++){out=ALPHA[Number(all&31n)]+out;all>>=5n;}
+    return out.replace(/(.{5})(?=.)/g,'$1-');
+  };
+  const fromCode=text=>{
+    const clean=String(text).toUpperCase().replace(/[^0-9A-Z]/g,'');
+    if(clean.length<15)return null;
+    let all=0n;
+    for(const ch of clean){const k=ALPHA.indexOf(ch);if(k<0)return null;all=all<<5n|BigInt(k);}
+    const bytes=Math.floor(clean.length*5/8),mask=(1n<<BigInt(bytes*8))-1n;
+    const body=all&mask,out=new Uint8Array(bytes); // toCode 把首个字节放在最高位，这里要按同样的字节序还原
+    for(let i=0;i<bytes;i++)out[bytes-1-i]=Number(body>>BigInt(i*8)&255n);
+    return out;
+  };
+  const writer=()=>{
+    const bytes=[];
+    return {
+      u8(v){bytes.push(v&255);},
+      u16(v){bytes.push(v&255,(v>>8)&255);},
+      u32(v){bytes.push(v&255,(v>>8)&255,(v>>16)&255,(v>>24)&255);},
+      u40(v){for(let i=0;i<5;i++)bytes.push((v/Math.pow(256,i))&255);},
+      str(text,limit){
+        const enc=new TextEncoder().encode(String(text??'').slice(0,limit));
+        const cut=enc.length>limit?enc.slice(0,limit):enc;
+        bytes.push(cut.length);for(const b of cut)bytes.push(b);
+      },
+      done(){return new Uint8Array(bytes);}
+    };
+  };
+  const reader=bytes=>{
+    let at=0;
+    return {
+      u8(){return at<bytes.length?bytes[at++]:0;},
+      u16(){const v=bytes[at]|bytes[at+1]<<8;at+=2;return v;},
+      u32(){const v=(bytes[at]|bytes[at+1]<<8|bytes[at+2]<<16|bytes[at+3]<<24)>>>0;at+=4;return v;},
+      u40(){let v=0;for(let i=0;i<5;i++)v+=bytes[at+i]*Math.pow(256,i);at+=5;return v;},
+      str(){const n=bytes[at++]??0;const slice=bytes.slice(at,at+n);at+=n;return new TextDecoder().decode(slice);},
+      left(){return bytes.length-at;},
+      at(){return at;}
+    };
+  };
+  function encode(payload){
+    const w=writer();
+    if(payload.type==='pack'){
+      const kind=String(payload.pack).split(':')[0],count=Number(String(payload.pack).split(':')[1])||1;
+      w.u8(VERSION<<4|1);w.u8(Math.max(0,kinds.indexOf(kind)));w.u8(count);
+      w.str(payload.n??'',40);w.str(payload.m??'',160);
+    }else{
+      const cards=(payload.cards??[]).slice(0,24);
+      w.u8(VERSION<<4|2);w.u8(cards.length);
+      cards.forEach((card,index)=>{
+        const [id,age]=String(card).split(':').map(Number);
+        const tier=payload.tiers?.[index]??0;
+        w.u40(id);w.u16(age);w.u8(tier&7);
+      });
+      w.str(payload.n??'',40);w.str(payload.m??'',160);
+    }
+    const plain=w.done(),sum=crc32(plain);
+    const full=new Uint8Array(plain.length+4);
+    full.set(plain);full[plain.length]=sum&255;full[plain.length+1]=(sum>>>8)&255;
+    full[plain.length+2]=(sum>>>16)&255;full[plain.length+3]=(sum>>>24)&255;
+    return toCode(seal(full));
+  }
+  function decode(text){
+    const raw=fromCode(text);
+    if(!raw||raw.length<9)return null;
+    const body=unseal(raw);
+    const data=body.slice(0,body.length-4);
+    const sum=crc32(data),given=(body[body.length-4]|body[body.length-3]<<8|body[body.length-2]<<16|body[body.length-1]<<24)>>>0;
+    if(sum!==given){window.__decFail='crc';return null;}
+    const r=reader(data);
+    const head=r.u8(),version=head>>4,type=head&15;
+    if(version!==VERSION){window.__decFail='ver:'+version;return null;}
+    if(type===1){
+      const kind=kinds[r.u8()]??'base',count=r.u8()||1;
+      const n=r.str(),m=r.str();
+      const pack=`${kind}:${[1,3,5,10].includes(count)?count:1}`;
+      if(!validPackKey(pack))return null;
+      return {type:'pack',pack,n,m};
+    }
+    if(type===2){
+      const total=r.u8(),cards=[],tiers=[];
+      if(!total||total>24){window.__decFail='total:'+total;return null;}
+      for(let i=0;i<total;i++){
+        const id=r.u40(),age=r.u16(),tier=r.u8();
+        const key=id+':'+age;
+        if(!validKey(key)){window.__decFail='key:'+key;return null;}
+        const identity=identityOf(id);
+        if(!identity||age>identity.maxAge){window.__decFail='ident:'+id+'/'+age;return null;}
+        cards.push(key);tiers.push(tier);
+      }
+      return {type:'gift',cards,tiers,n:r.str(),m:r.str()};
+    }
+    window.__decFail='type:'+type;return null;
+  }
+  return {encode,decode,VERSION,internal:{toCode,fromCode,seal,crc32,kinds}};
 })();
 const isGifted=key=>(save.gifted??[]).includes(key);
 // ---- the picture: card art, name, the code, and a 12x12 mark that holds the code's bits ----
@@ -13715,6 +13881,29 @@ function confirmGift(button){
 }
 byId('giftButton').addEventListener('click',()=>{sfx('nav');openGift();});
 dialog.addEventListener('click',event=>{
+  const about=event.target.closest('[data-about]');
+  if(about){
+    const action=about.dataset.about;
+    if(action==='back')showAbout();
+    else if(action==='privacy')showPrivacy();
+    else if(action==='contact')showContact();
+    else if(action==='redeem')showRedeem();
+    else if(action==='run')redeemCode(byId('redeemInput')?.value);
+    else if(action==='paste'){
+      const done=()=>{};
+      if(navigator.clipboard?.readText)navigator.clipboard.readText().then(text=>{
+        const field=byId('redeemInput');
+        if(field){field.value=text.trim();field.focus();}
+        else done();
+      }).catch(()=>byId('redeemMessage')&&(byId('redeemMessage').textContent='读取剪贴板失败，请长按输入框粘贴'));
+      else if(byId('redeemMessage'))byId('redeemMessage').textContent='请长按输入框粘贴';
+    }
+    else if(action==='copy')copyText(ABOUT_MAIL).then(ok=>{
+      const el=byId('contactMessage');
+      if(el)el.textContent=ok?'已复制邮箱':'复制失败，请手动抄写';
+    });
+    return;
+  }
   const share=event.target.closest('[data-share]'),gift=event.target.closest('[data-gift]');
   if(share?.dataset.share==='copy')copyText(share.dataset.code).then(ok=>{share.textContent=ok?'已复制':'复制失败';});
   if(share?.dataset.share==='save'&&sharePicture)savePicture(sharePicture,share);
@@ -14397,11 +14586,87 @@ const paintAboutButton=()=>{
 Object.assign(I18N.en.words,{'关于':'About','隐私政策':'Privacy policy','联系':'Contact'});
 document.addEventListener('langchange',paintLangButton);
 document.addEventListener('langchange',paintAboutButton);
+const ABOUT_MAIL='noreply.furina@gmail.com';
+function aboutNav(action,glyph,label,note){
+  return `<button type="button" class="about-nav" data-about="${action}"><span class="about-nav-icon">${icon(glyph)}</span><span class="about-nav-label">${label}<em>${note}</em></span><span class="about-chevron" aria-hidden="true">›</span></button>`;
+}
 function showAbout(){
   openDialog('关于',`<nav class="about-links">
-    <a class="about-nav" href="/privacy" target="_blank" rel="noopener"><span class="about-nav-icon">${icon('shield')}</span><span>隐私政策</span><span class="about-chevron" aria-hidden="true">›</span></a>
-    <a class="about-nav" href="/contact" target="_blank" rel="noopener"><span class="about-nav-icon">${icon('mail')}</span><span>联系</span><span class="about-chevron" aria-hidden="true">›</span></a>
-  </nav>`);
+    ${aboutNav('redeem','star','礼物码','用代码领取卡包或指定的卡')}
+    ${aboutNav('privacy','shield','隐私政策','数据只留在这台设备')}
+    ${aboutNav('contact','mail','联系方式',ABOUT_MAIL)}
+  </nav><p class="about-version">千亿分之一 · ${APP_VERSION} · 完全离线</p>`);
+}
+function showPrivacy(){
+  openDialog('隐私政策',`<div class="about-body">
+    <p>本应用不收集、不上传任何个人数据。</p>
+    <ul>
+      <li>游戏进度（卡牌、等级、礼物记录）只写入本机存储，卸载应用即随之清除，不经任何服务器。</li>
+      <li>应用未申请网络权限。全部内容随安装包附带，运行时不发起网络请求。</li>
+      <li>礼物码在本机生成与校验，只包含卡包类型与卡牌编号，不含姓名、位置、设备标识。</li>
+      <li>不接入广告、统计、推送或任何第三方 SDK；无账号体系，无需登录。</li>
+      <li>若你主动发邮件联系我们，我们只会看到你在邮件里写下的内容。</li>
+    </ul>
+    <p class="about-dim">最后更新：2026 年 12 月</p>
+  </div><div class="share-actions"><button type="button" class="claim" data-about="back">返回</button></div>`);
+}
+function showContact(){
+  openDialog('联系方式',`<div class="about-body">
+    <p>问题反馈、礼物码异常、安装包建议，都可以发到下面这个地址。</p>
+    <p class="about-mail">${ABOUT_MAIL}</p>
+    <p class="about-dim">这个邮箱只用于接收反馈，不会主动向你索取任何信息。</p>
+  </div><div class="share-actions">
+    <button type="button" class="claim" data-about="copy">复制邮箱</button>
+    <button type="button" class="claim" data-about="back">返回</button>
+  </div><p class="gift-message" id="contactMessage"></p>`);
+}
+function showRedeem(){
+  openDialog('礼物码',`<p class="gift-lead">粘贴礼物码，领取卡包或指定的卡。</p>
+    <textarea class="gift-input" id="redeemInput" rows="3" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="粘贴礼物码"></textarea>
+    <div class="share-actions"><button type="button" class="claim" data-about="run">兑换</button><button type="button" class="claim" data-about="paste">粘贴</button></div>
+    <p class="gift-message" id="redeemMessage"></p>
+    <p class="gift-quota">每个礼物码在同一存档只能兑换一次</p>`);
+}
+function codeStamp(text){
+  let h=0x811c9dc5;
+  for(const ch of String(text).toUpperCase().replace(/[^0-9A-Z]/g,''))h=Math.imul(h^ch.codePointAt(0),0x01000193)>>>0;
+  return h.toString(36);
+}
+function logGift(entry){
+  (save.giftLog??=[]).push({t:Date.now(),...entry});
+  if(save.giftLog.length>200)save.giftLog=save.giftLog.slice(-200);
+}
+function redeemCode(text){
+  const message=t=>{const el=byId('redeemMessage');if(el)el.textContent=t;return el;};
+  const clean=String(text??'').trim();
+  if(!clean){message('先粘贴一个礼物码');return null;}
+  const stamp=codeStamp(clean);
+  if((save.usedGiftCodes??[]).includes(stamp)){message('这个礼物码已经兑换过了');return null;}
+  const payload=packSeal.decode(clean);
+  if(!payload){message('无法识别，请检查是否复制完整');return null;}
+  let summary='';
+  if(payload.type==='pack'){
+    save.packs[payload.pack]=(save.packs[payload.pack]??0)+1;
+    save.currentPack=payload.pack;
+    summary=`已收到 ${packKind(payload.pack).name} ×${packCards(payload.pack)}`;
+    logGift({dir:'in',code:stamp,type:'pack',pack:payload.pack,name:payload.n??'',count:packCards(payload.pack)});
+  }else{
+    (save.gifts??=[]).push({n:payload.n||'礼物码卡包',m:payload.m||'',cards:payload.cards,t:Date.now()});
+    const index=save.gifts.length-1;
+    save.packs['gift:'+index]=1;
+    save.currentPack='gift:'+index;
+    syncGiftKinds();
+    summary=`已收到「${payload.n||'礼物码卡包'}」共 ${payload.cards.length} 张`;
+    logGift({dir:'in',code:stamp,type:'gift',name:payload.n??'',count:payload.cards.length,cards:payload.cards});
+  }
+  (save.usedGiftCodes??=[]).push(stamp);
+  if(save.usedGiftCodes.length>400)save.usedGiftCodes=save.usedGiftCodes.slice(-400);
+  storeSave();counters();
+  try{syncCurrentPack();renderPile();wakePack();}catch(error){console.warn('pack refresh',error);}
+  sfx('flip');
+  message(summary);
+  setTimeout(()=>{if(dialog.open)dialog.close();},1100);
+  return summary;
 }
 byId('aboutButton').addEventListener('click',()=>{
   sfx('nav');
@@ -14462,6 +14727,13 @@ updateSharedDock(screen);
 setLang(detectLang(),false);paintLangButton();
 fitTitle();
 fitDock();
+// 礼物码与工坊共用的只读接口
+window.__giftCore={
+  version:APP_VERSION,
+  identityOf,snapshot,loadPerson,personKey,validKey,
+  packKind,packCards,packSeal,PACK_KINDS,historicalRows:HISTORICAL_ROWS,
+  pxBuild,pxPaint,RARITIES,currentSave:()=>save,redeemCode
+};
 window.requestIdleCallback?.(prepareCardBackArt);
 
 })();
@@ -14729,5 +15001,6 @@ window.requestIdleCallback?.(prepareCardBackArt);
   if (location.hash === '#perf') setTimeout(open, 800);
 })();
 </script>
+<script src="studio.js"></script>
 </body>
 </html>

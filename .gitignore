@@ -12,3 +12,5 @@ Pods/
 *.jks
 *.DS_Store
 ios/xcodebuild.log
+android-gift/build/
+android-gift/assets/

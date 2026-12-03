@@ -98,3 +98,87 @@ jobs:
           path: ios/xcodebuild.log
           if-no-files-found: ignore
           retention-days: 7
+
+  # 礼物工坊：同一套 Capacitor 工程，换 bundle id 与启动模式，产物独立
+  build-gift:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Stage web assets in studio mode
+        run: |
+          rm -rf ios/www
+          cp -R www ios/www
+          python3 - <<'PYEOF'
+          path = 'ios/www/index.html'
+          html = open(path, encoding='utf-8').read()
+          marker = '<script>window.__APP_MODE="studio";</script>\n'
+          tag = '<script src="studio.js"></script>'
+          assert html.count(tag) == 1 and '__APP_MODE' not in html
+          open(path, 'w', encoding='utf-8').write(html.replace(tag, marker + tag))
+          print('studio mode injected')
+          PYEOF
+
+      - name: Install npm deps
+        working-directory: ios
+        run: npm install --no-audit --no-fund
+
+      - name: Sync Capacitor
+        working-directory: ios
+        run: npx cap sync ios
+
+      - name: Install CocoaPods
+        working-directory: ios/ios/App
+        run: pod install --repo-update
+
+      - name: Build gift studio (no code signing)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            PRODUCT_BUNDLE_IDENTIFIER=com.billion.gift \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            EXPANDED_CODE_SIGN_IDENTITY="" \
+            ENABLE_BITCODE=NO \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            build 2>&1 | tee xcodebuild-gift.log | tail -60
+
+      - name: Package gift payload
+        working-directory: ios
+        run: |
+          APP="build/Build/Products/Release-iphoneos/App.app"
+          test -d "$APP" || { echo "App.app not found"; exit 1; }
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 礼物工坊" "$APP/Info.plist" || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleName GiftStudio" "$APP/Info.plist" || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 1.0.0" "$APP/Info.plist" || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 1" "$APP/Info.plist" || true
+          rm -rf build/Payload gift-unsigned.ipa
+          mkdir -p build/Payload
+          cp -R "$APP" build/Payload/
+          cd build && zip -qry ../gift-unsigned.ipa Payload
+          cd ..
+          ls -lh gift-unsigned.ipa
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+
+      - name: Upload gift IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: billion-gift-studio-ipa
+          path: ios/gift-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
