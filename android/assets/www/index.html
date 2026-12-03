@@ -14449,5 +14449,234 @@ window.requestIdleCallback?.(prepareCardBackArt);
 
 })();
 </script>
+<script>
+/* ---------- 内置性能探针（真机取证用） ----------
+   入口：首页大标题「1 in 100 Billion」在 0.9 秒内连点 6 次；或地址追加 #perf。
+   用法：点「开始 10 秒测量」→ 正常开包 2~3 次 → 自动出报告 → 截图。
+   测量期间再连点 6 次标题可提前结束。全程只读采样，不改存档、不改游戏状态。 */
+(function () {
+  if (window.__perfProbe) return;
+  window.__perfProbe = true;
+
+  var DUR = 10000;
+  var panel = null, bar = null, measuring = false, started = false, raf = 0;
+  var samples = [], t0 = 0, lastT = 0, lastReport = '';
+
+  var CSS = '.pf-wrap{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;'
+    + 'justify-content:center;padding:18px;background:rgba(10,8,20,.76);'
+    + '-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);'
+    + 'font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#f2ecff;'
+    + '-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}'
+    + '.pf-card{width:100%;max-width:430px;max-height:84vh;overflow:auto;border-radius:16px;'
+    + 'background:#161129;border:1px solid #3a2f5e;padding:16px 16px 12px;box-shadow:0 20px 64px #0009}'
+    + '.pf-h{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px}'
+    + '.pf-h b{font-size:13px;letter-spacing:.1em;color:#c9bff0;font-weight:600}'
+    + '.pf-h button{background:none;border:0;color:#9b8fc4;font-size:22px;line-height:1;padding:2px 8px}'
+    + '.pf-out{white-space:pre-wrap;word-break:break-word;font-size:12.5px;line-height:1.6;'
+    + 'color:#e8e2ff;background:#0d0a1a;border-radius:10px;padding:12px;margin:0 0 12px;min-height:80px}'
+    + '.pf-b{display:block;width:100%;border:0;border-radius:11px;padding:13px;font-size:14px;'
+    + 'font-weight:700;background:linear-gradient(140deg,#f6e6bd,#c9a05a);color:#241a06;'
+    + 'margin:0 0 8px;font-family:inherit}'
+    + '.pf-b.ghost{background:#221a3c;color:#c9bff0;font-weight:500}'
+    + '.pf-bar{position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;'
+    + 'transform:translateX(-50%);z-index:2147483000;padding:8px 15px;border-radius:999px;'
+    + 'background:rgba(16,12,30,.92);color:#f6e6bd;border:1px solid #4a3a74;'
+    + 'font:12px/1 ui-monospace,Menlo,monospace;letter-spacing:.06em;white-space:nowrap}';
+
+  function injectCSS() {
+    if (document.getElementById('pf-style')) return;
+    var s = document.createElement('style');
+    s.id = 'pf-style';
+    s.textContent = CSS;
+    document.head.appendChild(s);
+  }
+
+  function scene() {
+    var r = document.getElementById('resultView');
+    if (r && !r.hidden) return '结果页';
+    var h = document.getElementById('homeView');
+    if (h && !h.hidden) return '首页';
+    return '其他';
+  }
+
+  function q(arr, p) {
+    return arr[Math.min(arr.length - 1, Math.floor(arr.length * p))];
+  }
+
+  function summarize(list, dur) {
+    var n = list.length;
+    if (!n) return null;
+    var gaps = [], i;
+    for (i = 0; i < n; i++) gaps.push(list[i].d);
+    var sorted = gaps.slice().sort(function (a, b) { return a - b; });
+    var sum = 0;
+    for (i = 0; i < n; i++) sum += gaps[i];
+    var avg = sum / n;
+    var base = q(sorted, .25);          // 名义刷新间隔：取 p25，比中位数更抗卡顿
+    var hz = Math.round(1000 / base / 10) * 10;
+    if (!(hz > 0)) hz = 60;
+    var thr = (1000 / hz) * 1.6;        // 超过 1.6 个刷新周期 = 掉了一帧
+    var cDrop = 0, c33 = 0, c50 = 0;
+    for (i = 0; i < n; i++) {
+      if (gaps[i] > thr) cDrop++;
+      if (gaps[i] > 33.4) c33++;
+      if (gaps[i] > 50) c50++;
+    }
+    var groups = {}, order = [];
+    for (i = 0; i < n; i++) {
+      var k = list[i].s;
+      if (!groups[k]) { groups[k] = []; order.push(k); }
+      groups[k].push(list[i].d);
+    }
+    return {
+      n: n, dur: dur, avg: avg, fps: 1000 / avg, base: base, hz: hz, thr: thr,
+      p50: q(sorted, .5), p90: q(sorted, .9), p99: q(sorted, .99), max: sorted[n - 1],
+      cDrop: cDrop, c33: c33, c50: c50,
+      worst: list.slice().sort(function (a, b) { return b.d - a.d; }).slice(0, 6),
+      groups: groups, order: order
+    };
+  }
+
+  function fmt(st) {
+    if (!st) return '没采到帧。页面可能刚切到后台，或设备已锁屏。\n再点一次「开始 10 秒测量」重试。';
+    var pct = function (c) { return (c / st.n * 100).toFixed(1) + '%'; };
+    var num = function (v) { return (v < 10 ? ' ' : '') + v.toFixed(1); };
+    var L = [
+      '时长 ' + (st.dur / 1000).toFixed(1) + 's · 采样 ' + st.n + ' 帧',
+      '平均 ' + st.fps.toFixed(1) + ' fps · 屏幕 ' + st.hz + 'Hz',
+      '',
+      'p50 ' + num(st.p50) + '   p90 ' + num(st.p90) + '   p99 ' + num(st.p99),
+      'max ' + num(st.max) + ' ms',
+      '',
+      '掉帧 >' + st.thr.toFixed(0) + 'ms：' + st.cDrop + ' 帧 ' + pct(st.cDrop),
+      '卡顿 >33ms：' + st.c33 + ' 帧 ' + pct(st.c33),
+      '卡死 >50ms：' + st.c50 + ' 帧 ' + pct(st.c50)
+    ];
+    if (st.order.length) {
+      L.push('');
+      L.push('按场景');
+      for (var i = 0; i < st.order.length; i++) {
+        var g = st.groups[st.order[i]].slice().sort(function (a, b) { return a - b; });
+        L.push('  ' + st.order[i] + ' · ' + g.length + ' 帧 · p99 ' + num(q(g, .99)) + 'ms');
+      }
+    }
+    L.push('');
+    L.push('最长帧');
+    for (var j = 0; j < st.worst.length; j++) {
+      L.push('  ' + st.worst[j].d.toFixed(1) + 'ms  ' + st.worst[j].s);
+    }
+    return L.join('\n');
+  }
+
+  function liveFps() {
+    var n = samples.length;
+    if (n < 2) return 0;
+    var from = Math.max(0, n - 12), s = 0, c = 0;
+    for (var i = from; i < n; i++) { s += samples[i].d; c++; }
+    return c ? 1000 / (s / c) : 0;
+  }
+
+  function tick() {
+    if (!measuring) return;
+    var now = performance.now();
+    var d = now - lastT;
+    lastT = now;
+    if (!started) {
+      started = true;
+    } else if (d > 0.5 && d < 1500) {
+      samples.push({ d: d, s: scene() });
+    }
+    var el = now - t0;
+    if (el >= DUR) { finish(); return; }
+    if (bar) {
+      bar.textContent = '测量中 ' + ((DUR - el) / 1000).toFixed(1) + 's · '
+        + Math.round(liveFps()) + ' fps · ' + samples.length + ' 帧';
+    }
+    raf = requestAnimationFrame(tick);
+  }
+
+  function start() {
+    closePanel();
+    injectCSS();
+    measuring = true;
+    started = false;
+    samples = [];
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.className = 'pf-bar';
+      document.body.appendChild(bar);
+    }
+    t0 = performance.now();
+    lastT = t0;
+    bar.textContent = '测量中 10.0s · 0 帧';
+    raf = requestAnimationFrame(tick);
+  }
+
+  function finish() {
+    measuring = false;
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    var dur = performance.now() - t0;
+    if (bar) { bar.remove(); bar = null; }
+    lastReport = fmt(summarize(samples, dur));
+    showPanel(lastReport + '\n\n—— 截图这一屏即可 ——');
+  }
+
+  function showPanel(text) {
+    injectCSS();
+    if (!panel) {
+      panel = document.createElement('div');
+      panel.className = 'pf-wrap';
+      panel.innerHTML =
+        '<div class="pf-card">'
+        + '<div class="pf-h"><b>性能探针</b>'
+        + '<button type="button" data-x aria-label="关闭">×</button></div>'
+        + '<div class="pf-out" data-out></div>'
+        + '<button type="button" class="pf-b" data-start>开始 10 秒测量</button>'
+        + '<button type="button" class="pf-b ghost" data-x>关闭</button>'
+        + '</div>';
+      panel.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var t = e.target;
+        if (!t || !t.hasAttribute) return;
+        if (t.hasAttribute('data-start')) { start(); return; }
+        if (t.hasAttribute('data-x')) { closePanel(); }
+      });
+      document.body.appendChild(panel);
+    }
+    panel.querySelector('[data-out]').textContent = text;
+  }
+
+  function closePanel() {
+    if (panel) { panel.remove(); panel = null; }
+  }
+
+  function open() {
+    if (measuring) { finish(); return; }
+    showPanel(lastReport
+      ? lastReport + '\n\n—— 截图这一屏即可 ——'
+      : '还没有数据。\n\n点「开始 10 秒测量」，然后连续开 2~3 包\n（每包看完点「下一包」接着开），10 秒后自动出报告。\n\n测的是真实帧间隔，覆盖演出、翻卡、页面切换。');
+  }
+
+  var taps = 0, tapAt = 0;
+  function bindTap() {
+    var title = document.getElementById('gameTitle');
+    if (!title) return;
+    title.addEventListener('click', function () {
+      var now = Date.now();
+      if (now - tapAt > 900) taps = 0;
+      tapAt = now;
+      taps++;
+      if (taps >= 6) { taps = 0; open(); }
+    }, true);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bindTap);
+  } else {
+    bindTap();
+  }
+  if (location.hash === '#perf') setTimeout(open, 800);
+})();
+</script>
 </body>
 </html>

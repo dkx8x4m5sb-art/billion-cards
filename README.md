@@ -49,17 +49,46 @@
 - Android：WebView 渲染进程设为 `RENDERER_PRIORITY_IMPORTANT`；窗口按 `Display.getSupportedModes()` 选择最高刷新率并锁定该显示模式（90/120/144Hz 机型不再被系统压在 60Hz）。
 - iOS：`Info.plist` 增加 `CADisableMinimumFrameDurationOnPhone`，解锁 ProMotion 120Hz；动画本身走 transform/opacity，由合成线程执行。
 
+## 真机性能探针
+
+iPhone 上没有控制台，App 内又是 release 版 WKWebView（`isInspectable` 为 false），Safari 的「开发 → 设备」连不上。所以帧率测量做在页面里：
+
+**进入方式**：首页大标题「1 in 100 Billion」在 0.9 秒内连点 6 次（地址追加 `#perf` 亦可）。
+
+点「开始 10 秒测量」后照常连开 2~3 包，顶部出现倒计时条，10 秒后自动弹出报告；测量中再连点 6 次可提前结束。报告内容：
+
+```
+时长 10.0s · 采样 602 帧
+平均 60.2 fps · 屏幕 60Hz
+
+p50 16.9   p90 17.1   p99 18.8
+max 32.2 ms
+
+掉帧 >27ms：1 帧 0.2%
+卡顿 >33ms：0 帧 0.0%
+卡死 >50ms：0 帧 0.0%
+
+按场景
+  首页 · 300 帧 · p99 21.1ms
+  结果页 · 302 帧 · p99 18.0ms
+```
+
+- 采样的是 `requestAnimationFrame` 的真实间隔，包含合成与光栅时间，不是 JS 计时。
+- 掉帧阈值按实测刷新率动态算（`1.6 × 名义周期`），60Hz 机型是 27ms，120Hz 机型自动变成 13ms。
+- 按 `首页 / 结果页 / 其他` 分组，能看出卡顿集中在哪里。
+- 只读采样，不改存档、不改游戏状态；面板关闭后不影响正常游玩。
+
 ## 构建
 
 ```bash
 # Android（无需 Gradle，需 ANDROID_HOME 指向 SDK）
-cd android && bash build.sh          # 产出 千亿分之一-v1.4.0.apk
+cd android && bash build.sh          # 产出 千亿分之一-v1.4.3.apk
 
 # iOS（未签名 IPA，需要 macOS + Xcode）
 # 推送到 port 分支后由 .github/workflows/ios.yml 在 macos-15-intel 上构建
 ```
 
-版本：Android `versionCode 7 / 1.4.0`，iOS `CURRENT_PROJECT_VERSION 7 / MARKETING_VERSION 1.4.0`，包名 `com.billion.cards`。
+版本：Android `versionCode 10 / 1.4.3`，iOS `CURRENT_PROJECT_VERSION 10 / MARKETING_VERSION 1.4.3`，包名 `com.billion.cards`。
 
 ## 目录
 
