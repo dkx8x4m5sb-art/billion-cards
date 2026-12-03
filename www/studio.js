@@ -446,7 +446,9 @@
 
   function makeRecord(id, identity) {
     var maxAge = identity.maxAge;
-    var age = Math.max(0, Math.min(maxAge, Math.round(maxAge * (0.28 + Math.random() * 0.48))));
+    // 默认落在成年到中年，避免结果里扎堆出现夭折的婴儿；真实上限仍然遵守
+    var age = Math.round(maxAge * (0.52 + Math.random() * 0.32));
+    age = Math.min(maxAge, Math.max(Math.min(maxAge, 240), age));
     return { id: id, age: age, name: identity.name, place: identity.place || '', birth: identity.birth, tier: null };
   }
 
