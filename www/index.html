@@ -669,6 +669,26 @@ dialog::backdrop{background:#1a141f73}
 .again-dots i{width:6px;height:6px;border-radius:50%;background:#ffffff33;box-shadow:inset 0 0 0 1px #e8cc8e66;transition:background .4s}
 .again-dots i.on{background:linear-gradient(140deg,#f6e6bd,#c9a05a)}
 
+/* 多卡包：左侧独立一格的“跳过剩余” */
+.cta-row{display:flex;align-items:stretch;gap:8px}
+.cta-row .primary{flex:1 1 auto;width:auto;min-width:0}
+.skip-rest{position:relative;flex:0 0 52px;width:52px;height:52px;border:0;padding:0;border-radius:18px;
+  display:grid;place-items:center;color:#e8cc8e;cursor:pointer;
+  background:radial-gradient(120% 140% at 50% -40%,#4a4166 0%,#2a2340 45%,#17121f 100%);
+  box-shadow:inset 0 0 0 1px #d9b97a73,inset 0 1px 0 #ffffff2e,inset 0 -8px 16px -10px #000000a0,0 12px 24px -14px #1d1426,0 2px 4px #0000002a;
+  transition:transform .16s var(--ease),opacity .2s ease;
+  -webkit-tap-highlight-color:transparent}
+.skip-rest[hidden]{display:none}
+.skip-rest:after{content:"";position:absolute;inset:4px;border-radius:14px;border:1px solid #d9b97a2e;pointer-events:none}
+.skip-rest svg{width:19px;height:19px;margin-left:2px}
+.skip-rest:active{transform:translateY(1px) scale(.96)}
+.skip-rest:focus-visible{outline:2px solid #e8cc8e;outline-offset:2px}
+.skip-rest-count{position:absolute;top:-5px;right:-5px;min-width:19px;height:19px;padding:0 4px;border-radius:10px;
+  display:grid;place-items:center;font-size:10.5px;font-weight:750;letter-spacing:0;text-indent:0;
+  color:#2a1c05;background:linear-gradient(140deg,#f6e6bd,#c9a05a);
+  box-shadow:0 2px 6px -2px #1d1426,inset 0 0 0 1px #fff6}
+.skip-rest-count:empty{display:none}
+
 /* small 3D packs */
 .tray-art{width:58px;height:78px;border-radius:0;overflow:visible;transform:none;box-shadow:none;filter:drop-shadow(0 6px 5px #2a1a3a55)}
 .tray-pack:nth-child(even) .tray-art{transform:none}
@@ -1422,7 +1442,7 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
     <p class="past-line" id="pastLine" hidden></p>
     <div class="card-stage" id="cardStage"><div class="pool" aria-hidden="true"><i></i><i></i><i></i></div><div class="aura" aria-hidden="true"></div><div class="card-stack" id="cardStack" aria-hidden="true"></div><article class="card" id="personCard"></article></div>
     <div class="share-row" id="shareRow" hidden><button type="button" class="share-button" id="shareButton"></button></div>
-    <div class="cta-row"><button class="primary" id="againButton"><span class="lead" data-icon="star"></span><span id="againLabel">下一包</span><span class="again-dots" id="againDots" aria-hidden="true"></span><span class="arrow" data-icon="arrow"></span></button></div>
+    <div class="cta-row"><button class="skip-rest" id="skipRest" hidden aria-label="跳过剩余卡片"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6l6 6-6 6"/><path d="M13 6l6 6-6 6"/></svg><span class="skip-rest-count" id="skipRestCount" aria-hidden="true"></span></button><button class="primary" id="againButton"><span class="lead" data-icon="star"></span><span id="againLabel">下一包</span><span class="again-dots" id="againDots" aria-hidden="true"></span><span class="arrow" data-icon="arrow"></span></button></div>
   </section>
   <section class="market" id="marketView" hidden aria-labelledby="marketTitle">
     <h2 id="marketTitle">市场</h2>
@@ -12853,6 +12873,26 @@ async function advanceResult(direction=-1){
     }
   }
 }
+/* 多卡包：一键收掉剩余所有卡，直接回到首页（剩余卡在 resolvePack 时已入库，这里只结束浏览） */
+function skipRemainingCards(){
+  if(!canAdvanceResult()||!revealQueue.length)return;
+  sfx('tick');
+  revealQueue=[];
+  byId('skipRest').hidden=true;
+  cardStage.classList.add('advancing');
+  const finish=()=>{cardStage.classList.remove('advancing');prepareNext();};
+  if(!motion.matches&&typeof card.animate==='function'){
+    let slide=null;
+    try{
+      slide=card.animate([
+        {transform:getComputedStyle(card).transform,opacity:1},
+        {transform:'translate3d(0,24px,0) scale(.96)',opacity:0},
+      ],{duration:170,easing:'cubic-bezier(.2,.7,.3,1)',fill:'forwards'});
+    }catch(e){}
+    if(slide){slide.finished.then(()=>{try{slide.cancel();}catch(e){}finish();}).catch(finish);return;}
+  }
+  finish();
+}
 /* ---------- 手机版：轻触打断开包 / 开卡演出 ---------- */
 let skipAt=0,skipBurst=false,packFlyTimer=0,packArrive=null;
 function skipCeremony(){
@@ -13074,6 +13114,7 @@ if(batchBtn)batchBtn.addEventListener('click',event=>{event.preventDefault();ope
 requestAnimationFrame(updateBatchButton);
 
 byId('againButton').addEventListener('click',()=>advanceResult());
+byId('skipRest').addEventListener('click',skipRemainingCards);
 {
   const view=views.result;
   let gesture=null,blockClickUntil=0;
@@ -13203,11 +13244,19 @@ function updateAgain(source){
   progress.hidden=!multiCard;
   if(multiCard){
     const shown=revealTotal-revealQueue.length;
+    const rest=revealQueue.length;
     progress.textContent=`${shown} / ${revealTotal}`;
-    label.textContent=revealQueue.length?'下一张':'下一包';
+    label.textContent=rest?'下一张':'下一包';
     dots.innerHTML=Array.from({length:revealTotal},(_,i)=>`<i class="${i<shown?'on':''}"></i>`).join('');
+    const skipBtn=byId('skipRest');
+    skipBtn.hidden=!rest;
+    if(rest){
+      byId('skipRestCount').textContent=rest;
+      skipBtn.setAttribute('aria-label',bt(`跳过剩余 ${rest} 张`,`Skip remaining ${rest}`));
+    }
     return;
   }
+  byId('skipRest').hidden=true;
   label.textContent='下一包';dots.innerHTML='';
 }
 
