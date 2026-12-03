@@ -78,17 +78,43 @@ max 32.2 ms
 - 按 `首页 / 结果页 / 其他` 分组，能看出卡顿集中在哪里。
 - 只读采样，不改存档、不改游戏状态；面板关闭后不影响正常游玩。
 
+### 慢函数与长任务
+
+1.4.4 起，主脚本在 `renderPerson` / `portrait` / `fitCardText` / `show` / `prepareCardBackArt` 里埋了计时，报告多两节：
+
+```
+慢函数
+  renderPerson · 89.2ms · 第 1 包
+  rp:fit · 85.6ms · 第 1 包        ← renderPerson 内，到 fitCardText 结束的累计
+  rp:portrait · 50.1ms · 第 1 包   ← 到 portrait 结束的累计
+  rp:html · 45.7ms · 第 1 包       ← 到 innerHTML 结束的累计
+  cardBackArt · 13.1ms · 第 1 包
+
+长任务
+  89ms · 第 1.4s
+```
+
+`rp:*` 是阶段累计（从 `renderPerson` 进入算起），相邻两条相减就是该阶段耗时。`第 N 包` 是该次调用发生时的累计开包数。
+
+无 `PerformanceObserver('longtask')` 的浏览器（如 Safari）会跳过「长任务」一节，其余照常。
+
+## 卡背纹理
+
+卡背是运行时用 canvas 画的 1080×2160 位图（星空 + 球面投影的地球），只在翻面动画里出现。早期版本用 1440×2880 且球体逐像素采样，单次生成在手机上要 200ms 以上——而且 iOS 不支持 `requestIdleCallback`，预生成那步是空跑，所以这笔开销必然落在第一次出稀有卡的瞬间。
+
+1.4.4 改为 1080×2160、球体 2×2 采样（运算量降到 1/4）、编码用 JPEG 0.92，同一张图生成时间降到十几毫秒。纹理在卡片上只显示 200pt 宽，肉眼无差别。
+
 ## 构建
 
 ```bash
 # Android（无需 Gradle，需 ANDROID_HOME 指向 SDK）
-cd android && bash build.sh          # 产出 千亿分之一-v1.4.3.apk
+cd android && bash build.sh          # 产出 千亿分之一-v1.4.4.apk
 
 # iOS（未签名 IPA，需要 macOS + Xcode）
 # 推送到 port 分支后由 .github/workflows/ios.yml 在 macos-15-intel 上构建
 ```
 
-版本：Android `versionCode 10 / 1.4.3`，iOS `CURRENT_PROJECT_VERSION 10 / MARKETING_VERSION 1.4.3`，包名 `com.billion.cards`。
+版本：Android `versionCode 11 / 1.4.4`，iOS `CURRENT_PROJECT_VERSION 11 / MARKETING_VERSION 1.4.4`，包名 `com.billion.cards`。
 
 ## 目录
 
