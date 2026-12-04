@@ -4,6 +4,19 @@
 
 这是 [100bcards.com](https://100bcards.com/) 的 Android / iOS 离线版：网页层与原版一致（卡面、稀有度、动画、文案都来自原版），外面套一层原生 WebView 壳，并针对手机补了操作与性能上的改动。
 
+## 当前版本 1.5.1
+
+这一版改的是礼物码。
+
+- **可设兑换次数**：生成时选 1 / 3 / 5 / 10 / 不限，兑到上限才拒绝，提示里带剩余次数。
+- **同一个礼包可以生成多份**：每次生成都带新的随机因子，内容相同也是不同的码。
+- **重复兑换会累加**：自定义礼包再兑一次不再占新槽位，直接加到同一个包上。
+- **旧码兼容**：1.5.0 发出去的码仍能兑，按 1 次计。
+
+工坊同步升到 1.0.1，配包页多了次数选择，日志与导出也会记下次数。
+
+历史改动见 [Releases](https://github.com/dkx8x4m5sb-art/billion-cards/releases)。
+
 ## 特点
 
 - **完全离线**：字体、图标、卡面全部在包内，运行时不发任何网络请求。Android 端连 `INTERNET` 权限都没有声明。
@@ -23,10 +36,16 @@
 
 ## 安装
 
-仓库不存放安装包（`*.apk`、`*.ipa` 已在 `.gitignore` 中）。
+安装包在 [Releases](https://github.com/dkx8x4m5sb-art/billion-cards/releases) 里，每一版提供四个文件：
 
-- **Android**：本地执行下面的构建命令，得到 APK 后直接安装。
-- **iOS**：推送到 `port` 分支后，GitHub Actions 会在 macOS 上构建未签名 IPA，从 Actions 最新运行的 Artifacts 下载。未签名包需要自己签（AltStore、Sideloadly 或开发者证书）。
+| 文件 | 平台 | 说明 |
+|---|---|---|
+| `千亿分之一-v1.5.1.apk` | Android | 游戏本体，直接安装 |
+| `千亿分之一-v1.5.1-unsigned.ipa` | iOS | 未签名，需自签 |
+| `礼物工坊-v1.0.1.apk` | Android | 生成礼物码 |
+| `礼物工坊-v1.0.1-unsigned.ipa` | iOS | 未签名，需自签 |
+
+iOS 的包没有签名，用 AltStore、Sideloadly 或自己的开发者证书安装。Android 需要在系统里允许安装未知来源应用。
 
 ## 礼物码
 
