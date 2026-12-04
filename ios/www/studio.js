@@ -13,6 +13,16 @@
   var STORE = 'billion-gift-studio';
   var TIER_COLOR = ['#7d8797', '#2f6fe0', '#7a3fe0', '#f39a1c', '#e0487a'];
   var TIER_NAME = ['N', 'R', 'SR', 'SSR', 'UR'];
+  // 255 表示不限次；游戏端按每台设备各自计数
+  // 标签只写数字：游戏的语言层会把「N 次」整段改写成「×N」，这里避开
+  var USES = [
+    { value: 1, label: '1' },
+    { value: 3, label: '3' },
+    { value: 5, label: '5' },
+    { value: 10, label: '10' },
+    { value: 255, label: '不限' }
+  ];
+  var usesLabel = function (value) { return value >= 255 ? '不限次数' : '可兑换 ' + value + ' 次'; };
 
   var state = {
     tab: 'build',
@@ -21,6 +31,7 @@
     count: 1,
     name: '',
     note: '',
+    uses: 1,
     cards: [],
     log: []
   };
@@ -34,13 +45,14 @@
     if (saved.mode) state.mode = saved.mode;
     if (saved.pack) state.pack = saved.pack;
     if (saved.count) state.count = saved.count;
+    if (USES.some(function (u) { return u.value === Number(saved.uses); })) state.uses = Number(saved.uses);
   } catch (e) { }
 
   function persist() {
     try {
       localStorage.setItem(STORE, JSON.stringify({
         name: state.name, note: state.note, cards: state.cards,
-        mode: state.mode, pack: state.pack, count: state.count,
+        mode: state.mode, pack: state.pack, count: state.count, uses: state.uses,
         log: state.log.slice(-400)
       }));
     } catch (e) { }
@@ -91,6 +103,8 @@
     '.st-seg{display:flex;gap:6px;padding:4px;background:#e9dfcb;border-radius:12px;margin-bottom:12px}',
     '.st-seg button{flex:1;padding:9px 0;border:0;border-radius:9px;background:transparent;color:#7b7160;font:600 13px inherit;cursor:pointer}',
     '.st-seg button.on{background:#fffdf8;color:#231c3a;box-shadow:0 1px 3px rgba(35,28,58,.12)}',
+    '#stUses button::after{content:" 次";font-size:10px;opacity:.5}',
+    '#stUses button[data-uses="255"]::after{content:""}',
     '.st-row{display:flex;gap:10px;align-items:center}',
     '.st-select{flex:1;min-width:0;padding:11px 12px;border:1px solid #dccfb6;border-radius:12px;background:#fffdf8;',
     'color:#231c3a;font:500 14px inherit;appearance:none;-webkit-appearance:none}',
@@ -225,6 +239,11 @@
     body += '</section>'
       + '<section class="st-sec"><label class="st-lab" for="stNote">留言（可选）</label>'
       + '<textarea class="st-ta" id="stNote" maxlength="160" placeholder="随礼包一起显示">' + esc(state.note) + '</textarea></section>'
+      + '<section class="st-sec"><div class="st-lab">可兑换次数</div>'
+      + '<div class="st-seg" id="stUses">' + USES.map(function (item) {
+        return '<button type="button" data-uses="' + item.value + '" class="' + (state.uses === item.value ? 'on' : '') + '">' + item.label + '</button>';
+      }).join('') + '</div>'
+      + '<p class="st-hint">次数记在每台设备上，同一个码在各台设备各自计算。每次点生成都会得到一个新码，同一个礼包可以多生成几个分开发。</p></section>'
       + '<button class="st-primary" id="stMake">生成礼物码</button>'
       + '<div class="st-out" id="stOut"><h3>礼物码</h3>'
       + '<textarea class="st-code" id="stCode" readonly></textarea>'
@@ -351,9 +370,9 @@
         if (!state.cards.length) { alert('先添加至少一张卡'); return; }
         var cards = state.cards.map(function (c) { return c.key; });
         var tiers = state.cards.map(function (c) { return c.tier || 0; });
-        code = C.packSeal.encode({ type: 'gift', cards: cards, tiers: tiers, n: state.name, m: state.note });
+        code = C.packSeal.encode({ type: 'gift', cards: cards, tiers: tiers, n: state.name, m: state.note, uses: state.uses });
       } else {
-        code = C.packSeal.encode({ type: 'pack', pack: state.pack, n: state.name, m: state.note });
+        code = C.packSeal.encode({ type: 'pack', pack: state.pack, n: state.name, m: state.note, uses: state.uses });
       }
     } catch (e) {
       alert('生成失败：' + e.message);
@@ -363,12 +382,13 @@
     out.classList.add('on');
     byId('stCode').value = code;
     var count = state.mode === 'cards' ? state.cards.length + ' 张卡' : state.pack;
-    message.textContent = '共 ' + code.replace(/-/g, '').length + ' 个字符。在游戏「关于 → 礼物码」里粘贴即可。';
+    message.textContent = '共 ' + code.replace(/-/g, '').length + ' 个字符 · ' + usesLabel(state.uses) + '。在游戏「关于 → 礼物码」里粘贴即可。';
     state.log.push({
       t: Date.now(),
       type: state.mode === 'cards' ? 'gift' : 'pack',
       name: state.name || (state.mode === 'cards' ? '自定义卡包' : '标准卡包'),
-      summary: count + (state.note ? ' · ' + state.note.slice(0, 40) : ''),
+      uses: state.uses,
+      summary: count + ' · ' + usesLabel(state.uses) + (state.note ? ' · ' + state.note.slice(0, 40) : ''),
       code: code
     });
     state.log = state.log.slice(-400);
@@ -603,6 +623,14 @@
       var mode = event.target.closest('[data-mode]');
       if (mode) {
         state.mode = mode.dataset.mode;
+        persist();
+        render();
+        return;
+      }
+
+      var usesButton = event.target.closest('[data-uses]');
+      if (usesButton) {
+        state.uses = Number(usesButton.dataset.uses) || 1;
         persist();
         render();
         return;
