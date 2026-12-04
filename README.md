@@ -36,14 +36,15 @@
 
 ## 安装
 
-安装包在 [Releases](https://github.com/dkx8x4m5sb-art/billion-cards/releases) 里，每一版提供四个文件：
+安装包在 [Releases](https://github.com/dkx8x4m5sb-art/billion-cards/releases) 里，每一版提供：
 
 | 文件 | 平台 | 说明 |
 |---|---|---|
-| `千亿分之一-v1.5.1.apk` | Android | 游戏本体，直接安装 |
-| `千亿分之一-v1.5.1-unsigned.ipa` | iOS | 未签名，需自签 |
-| `礼物工坊-v1.0.1.apk` | Android | 生成礼物码 |
-| `礼物工坊-v1.0.1-unsigned.ipa` | iOS | 未签名，需自签 |
+| `billion-cards-1.5.1.apk` | Android | 游戏本体，直接安装 |
+| `billion-cards-1.5.1-unsigned.ipa` | iOS | 未签名，需自签 |
+| `gift-studio-1.0.1.apk` | Android | 生成礼物码 |
+| `gift-studio-1.0.1-unsigned.ipa` | iOS | 未签名，需自签 |
+| `billion-cards-1.5.1-source.zip` | — | 源码 |
 
 iOS 的包没有签名，用 AltStore、Sideloadly 或自己的开发者证书安装。Android 需要在系统里允许安装未知来源应用。
 
