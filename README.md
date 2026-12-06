@@ -4,16 +4,15 @@
 
 这是 [100bcards.com](https://100bcards.com/) 的 Android / iOS 离线版：网页层与原版一致（卡面、稀有度、动画、文案都来自原版），外面套一层原生 WebView 壳，并针对手机补了操作与性能上的改动。
 
-## 当前版本 1.5.1
+## 当前版本 1.5.2
 
-这一版改的是礼物码。
+这一版修的是礼物包打不开。
 
-- **可设兑换次数**：生成时选 1 / 3 / 5 / 10 / 不限，兑到上限才拒绝，提示里带剩余次数。
-- **同一个礼包可以生成多份**：每次生成都带新的随机因子，内容相同也是不同的码。
-- **重复兑换会累加**：自定义礼包再兑一次不再占新槽位，直接加到同一个包上。
-- **旧码兼容**：1.5.0 发出去的码仍能兑，按 1 次计。
+- **不再卡死**：礼物包内容缺失或卡数据损坏时，以前会停在撕开的画面上再也点不动；现在会给出提示并移除这个包，界面回到可用状态。
+- **兑换先校验**：礼物码里的卡如果在当前版本读不出来（例如年龄超出范围），整包会被直接拒绝并说明原因，不会写进库存。
+- **旧包清理**：启动时清掉存档里已经失效的礼物包，不用手动清档。
 
-工坊同步升到 1.0.1，配包页多了次数选择，日志与导出也会记下次数。
+礼物码的可选次数、同一个礼包生成多份，与 1.5.1 相同。
 
 历史改动见 [Releases](https://github.com/dkx8x4m5sb-art/billion-cards/releases)。
 
@@ -40,11 +39,11 @@
 
 | 文件 | 平台 | 说明 |
 |---|---|---|
-| `billion-cards-1.5.1.apk` | Android | 游戏本体，直接安装 |
-| `billion-cards-1.5.1-unsigned.ipa` | iOS | 未签名，需自签 |
-| `gift-studio-1.0.1.apk` | Android | 生成礼物码 |
-| `gift-studio-1.0.1-unsigned.ipa` | iOS | 未签名，需自签 |
-| `billion-cards-1.5.1-source.zip` | — | 源码 |
+| `billion-cards-1.5.2.apk` | Android | 游戏本体，直接安装 |
+| `billion-cards-1.5.2-unsigned.ipa` | iOS | 未签名，需自签 |
+| `gift-studio-1.0.2.apk` | Android | 生成礼物码 |
+| `gift-studio-1.0.2-unsigned.ipa` | iOS | 未签名，需自签 |
+| `billion-cards-1.5.2-source.zip` | — | 源码 |
 
 iOS 的包没有签名，用 AltStore、Sideloadly 或自己的开发者证书安装。Android 需要在系统里允许安装未知来源应用。
 
@@ -71,8 +70,8 @@ iOS 的包没有签名，用 AltStore、Sideloadly 或自己的开发者证书�
 
 ```bash
 # Android（无需 Gradle，需 ANDROID_HOME 指向 SDK）
-cd android && bash build.sh          # 千亿分之一-v1.5.1.apk
-cd android-gift && bash build.sh     # 礼物工坊-v1.0.1.apk（构建时注入工坊标记）
+cd android && bash build.sh          # 千亿分之一-v1.5.2.apk
+cd android-gift && bash build.sh     # 礼物工坊-v1.0.2.apk（构建时注入工坊标记）
 
 # iOS（未签名 IPA，需要 macOS + Xcode）
 # 由 .github/workflows/ios.yml 在 macos-15-intel 上构建
@@ -80,10 +79,10 @@ cd android-gift && bash build.sh     # 礼物工坊-v1.0.1.apk（构建时注入
 
 | | 版本 | 包名 |
 |---|---|---|
-| 游戏 Android | versionCode 13 / 1.5.1 | `com.billion.cards` |
-| 游戏 iOS | build 13 / 1.5.1 | `com.billion.cards` |
-| 工坊 Android | versionCode 2 / 1.0.1 | `com.billion.gift` |
-| 工坊 iOS | build 2 / 1.0.1 | `com.billion.gift` |
+| 游戏 Android | versionCode 14 / 1.5.2 | `com.billion.cards` |
+| 游戏 iOS | build 14 / 1.5.2 | `com.billion.cards` |
+| 工坊 Android | versionCode 3 / 1.0.2 | `com.billion.gift` |
+| 工坊 iOS | build 3 / 1.0.2 | `com.billion.gift` |
 
 ## 目录
 

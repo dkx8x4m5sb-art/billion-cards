@@ -9140,6 +9140,11 @@ function syncGiftKinds(){
   list.forEach((gift,index)=>{
     PACK_KINDS['gift:'+index]={name:gift.n||'礼物包',groups:null,weights:BASE_CARD_WEIGHTS,lon:null,shelf:'normal',gift:true,cards:(gift.cards??[]).length||1};
   });
+  // 旧存档里可能留下“有包没卡”的礼物包（卡被过滤或存档改过），直接清掉，避免点开时卡住
+  for(const key of Object.keys(save.packs))if(key.startsWith('gift:')){
+    const gift=list[Number(key.split(':')[1])];
+    if(!gift||!(gift.cards??[]).filter(validKey).length)delete save.packs[key];
+  }
 }
 function packTiers(key){
   const kind=packKind(key);
@@ -9612,7 +9617,7 @@ function advanceDrama(state,person,queue){
   return {left,targets,queue};
 }
 
-const APP_VERSION='1.5.1';
+const APP_VERSION='1.5.2';
 const STORE='human-archive-pixel-2';
 let storageIssue=false;
 function validKey(key){
@@ -12544,33 +12549,49 @@ function parkPending(){ // set the pre-drawn pack aside, untouched, until the pl
   if(!pending||!save.pending)return;
   (save.parked??={})[save.pending.pack??'base:1']=save.pending;pending=null;save.pending=null;
 }
+function dropBrokenGift(key){ // 礼物包内容丢失或损坏：移除这个包，别让它把开包流程卡住
+  if(save.packs[key])delete save.packs[key];
+  pending=null;save.pending=null;
+  if(save.currentPack===key)save.currentPack=ownedPacks()[0]??'base:1';
+  storeSave();counters();
+  try{openDialog('礼物包已失效','<p class="gift-lead">这个礼物包没有可用内容，已从库存移除。</p>');setTimeout(()=>{if(dialog.open)dialog.close();},2000);}catch(error){console.warn('Gift notice failed',error);}
+  recoverPackInput();
+  try{syncCurrentPack();}catch(error){console.warn('Gift cleanup failed',error);}
+}
 function createPending(){
   if(pending&&(save.pending?.pack??'base:1')!==save.currentPack)parkPending();
-  if(pending)return;
+  if(pending)return true;
   if(packKind(save.currentPack).gift){ // 礼物包：内容全部预置，不抽卡也不动保底
     const gift=save.gifts?.[Number(String(save.currentPack).split(':')[1])];
     const cards=(gift?.cards??[]).filter(validKey);
-    if(!cards.length)return;
-    const first=loadPerson(cards[0]);
+    if(!cards.length){dropBrokenGift(save.currentPack);return false;}
+    let first=null;
+    try{first=loadPerson(cards[0]);}catch(error){console.warn('Gift card unreadable',error);}
+    if(!first){dropBrokenGift(save.currentPack);return false;}
+    const rest=[];
+    for(const key of cards.slice(1)){
+      let who=null;
+      try{who=loadPerson(key);}catch(error){console.warn('Gift card skipped',error);}
+      if(who)rest.push({key,wishId:who.wishId,queue:save.drama.queue.slice(),tier:who.tier});
+    }
     pending=first;
-    save.pending={cards:[personKey(first)],queue:save.drama.queue.slice(),wishId:first.wishId,pack:save.currentPack,
-      rest:cards.slice(1).map(key=>{const who=loadPerson(key);return {key,wishId:who.wishId,queue:save.drama.queue.slice(),tier:who.tier};})};
-    storeSave();counters();return;
+    save.pending={cards:[personKey(first)],queue:save.drama.queue.slice(),wishId:first.wishId,pack:save.currentPack,rest};
+    storeSave();counters();return true;
   }
   const parked=save.parked?.[save.currentPack];
   if(parked){
     delete save.parked[save.currentPack];
-    save.pending=parked;pending=savedPending();if(parked.name)pastName=parked.name;storeSave();counters();return;
+    save.pending=parked;pending=savedPending();if(parked.name)pastName=parked.name;storeSave();counters();return true;
   }
   if(isPastPack()){
     pending=pastLife(pastName);
     save.pending={cards:[personKey(pending)],queue:save.drama.queue.slice(),wishId:pending.wishId,pack:save.currentPack,name:pastName,rest:[]};
-    storeSave();counters();return;
+    storeSave();counters();return true;
   }
   if(namePackKind()==='namesake'){
     pending=namesake(pastName);
     save.pending={cards:[personKey(pending)],queue:save.drama.queue.slice(),wishId:pending.wishId,pack:save.currentPack,name:pastName,rest:[]};
-    storeSave();counters();return;
+    storeSave();counters();return true;
   }
   let next=drawFromPack(save.currentPack);
   pending=next.person;
@@ -12579,6 +12600,7 @@ function createPending(){
   save.pending.rest=drawPackRest(pending,next.queue,save.currentPack);
   storeSave();
   counters();
+  return true;
 }
 function cancelTearFrame(){
   if(tearFrame)cancelAnimationFrame(tearFrame);
@@ -12647,7 +12669,7 @@ function moveGrip(event){
     if(Math.abs(dx)<dragThreshold||Math.abs(dx)<Math.abs(dy)*.58)return;
     if(dx<0&&grip.start===0)return;
     grip.active=true;
-    createPending();
+    if(!createPending()){clearGrip();recoverPackInput();return;}
     tearStart();
   }
   const value=gripProgress(event.clientX);
@@ -12687,7 +12709,7 @@ function autoTear(event){
   if(needsPastName())return;
   dismissGuide();
   cancelTearFrame();
-  createPending();
+  if(!createPending()){recoverPackInput();return;}
   animateTear();
 }
 function animateTear(){
@@ -12714,6 +12736,7 @@ function animateTear(){
     }
     tearFrame=0;
     opening=false;
+    if(!pending){recoverPackInput();return;}
     finishPack();
     }catch(e){console.warn('Pack animation interrupted',e);recoverPackInput();}
   }
@@ -12768,11 +12791,12 @@ function resolvePack(){
   return {person,people,packKey,best:Math.max(...people.map(who=>who.tier)),rect:pouch.getBoundingClientRect()};
 }
 function finishPack(){
-  if(opening||progress<1||!pending||!hasPack())return;
+  if(opening||progress<1||!hasPack())return;
+  if(!pending){recoverPackInput();return;}
   opening=true;
   pouch.setAttribute('aria-busy','true');
   const result=resolvePack();
-  if(!result){opening=false;pouch.removeAttribute('aria-busy');return;}
+  if(!result){recoverPackInput();return;}
   const {person,best,rect}=result;
   stage.classList.add('opening');
   pack3d.flyStart=performance.now();wakePack();
@@ -14687,7 +14711,10 @@ function redeemCode(text){
     summary=`已收到 ${packKind(payload.pack).name} ×${packCards(payload.pack)}`;
     logGift({dir:'in',code:stamp,type:'pack',pack:payload.pack,name:payload.n??'',count:packCards(payload.pack)});
   }else{
-    const name=payload.n||'礼物码卡包',cards=payload.cards,signature=cards.join(',');
+    const raw=Array.isArray(payload.cards)?payload.cards:[];
+    const cards=raw.filter(validKey);
+    if(!cards.length){message('这个礼物码里的卡无法识别，可能年龄超出了范围');return null;}
+    const name=payload.n||'礼物码卡包',signature=cards.join(',');
     (save.gifts??=[]);
     // 同一个礼物包再兑换时只累加可开次数，不再占一个新的格子
     let index=save.gifts.findIndex(gift=>gift&&gift.n===name&&Array.isArray(gift.cards)&&gift.cards.join(',')===signature);

@@ -165,8 +165,8 @@ jobs:
           test -d "$APP" || { echo "App.app not found"; exit 1; }
           /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 礼物工坊" "$APP/Info.plist" || true
           /usr/libexec/PlistBuddy -c "Set :CFBundleName GiftStudio" "$APP/Info.plist" || true
-          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 1.0.1" "$APP/Info.plist" || true
-          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 2" "$APP/Info.plist" || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 1.0.2" "$APP/Info.plist" || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 3" "$APP/Info.plist" || true
           rm -rf build/Payload gift-unsigned.ipa
           mkdir -p build/Payload
           cp -R "$APP" build/Payload/
